@@ -412,10 +412,26 @@ const Pianta=(function(){
     return out.filter(w=>{ const k=w.x1+','+w.y1+','+w.x2+','+w.y2; if(seen.has(k)) return false; seen.add(k); return true; });
   }
 
+  function spezzaSuVani(list, vani){
+    const punti=vani.flatMap(v=>[{x:v.x1,y:v.y1,h:v.y1===v.y2},{x:v.x2,y:v.y2,h:v.y1===v.y2}]);
+    const out=[];
+    for(const w of list){
+      const hor=w.y1===w.y2;
+      const cuts=[...new Set(punti.filter(p=>p.h!==hor && (hor ? p.y===w.y1 && p.x>w.x1 && p.x<w.x2 : p.x===w.x1 && p.y>w.y1 && p.y<w.y2)).map(p=>hor?p.x:p.y))].sort((a,b)=>a-b);
+      if(!cuts.length){ out.push(w); continue; }
+      let prev=hor?w.x1:w.y1;
+      for(const v of cuts.concat([hor?w.x2:w.y2])){ out.push(hor?{x1:prev,y1:w.y1,x2:v,y2:w.y1}:{x1:w.x1,y1:prev,x2:w.x1,y2:v}); prev=v; }
+    }
+    return out;
+  }
+
   /* ── riconoscimento dei locali (zone chiuse), su una griglia che segue il disegno ── */
   function ricalcola(){
     regions=[]; grid=null; troppoGrande=false;
-    const ap = walls.length ? aperture() : {porte:[], angoli:[]};
+    let ap = walls.length ? aperture() : {porte:[], angoli:[]};
+    // un vano aperto (linea tratteggiata) che arriva in mezzo a un muro lo
+    // divide in due pezzi: così si può misurare anche il pezzo di una stanza sola
+    if(ap.porte.length){ const sp=spezzaSuVani(walls, ap.porte); if(sp.length!==walls.length){ walls=sp; ap=aperture(); } }
     angoli = ap.angoli;                       // gli angoli quasi chiusi si chiudono sempre
     virtuali = chiudiAperture ? ap.porte : [];
     if(!walls.length) return;
@@ -638,9 +654,9 @@ const Pianta=(function(){
     return { x:(a,b)=>dx(lv.X.indexOf(a), lv.X.indexOf(b)), y:(a,b)=>dy(lv.Y.indexOf(a), lv.Y.indexOf(b)) };
   }
   // misure dei muri che si ricavano dalle altre (mostrate in grigio)
-  let dedotte=[];
+  let dedotte=[], totali=[];
   function calcolaDedotte(){
-    dedotte=[];
+    dedotte=[]; totali=[];
     if(!walls.length || !quote.length && !regions.some(r=>misurato(r.data))) return;
     const dn=distanzeNote(), qv=quoteValide();
     for(const w of walls){
@@ -649,6 +665,27 @@ const Pianta=(function(){
       if(qv.some(q=>q.o===(hor?'H':'V') && q.c===(hor?w.y1:w.x1) && q.a<=a && q.b>=b && (q.a===a && q.b===b))) continue;
       const v= hor ? dn.x(a,b) : dn.y(a,b);
       if(v!=null && v>0.005) dedotte.push({o:hor?'H':'V', c:hor?w.y1:w.x1, a, b, val:Math.round(v*100)/100});
+    }
+    // muri in fila spezzati in più pezzi: se la misura di tutto il tratto è nota
+    // (es. dal muro opposto) ma quella dei pezzi no, si mostra il totale sotto
+    const noto=(o,c,a,b)=> qv.some(q=>q.o===o && q.c===c && q.a===a && q.b===b) || dedotte.some(q=>q.o===o && q.c===c && q.a===a && q.b===b);
+    const file=new Map();
+    for(const w of walls){ const hor=w.y1===w.y2, k=(hor?'H':'V')+(hor?w.y1:w.x1); if(!file.has(k)) file.set(k,[]); file.get(k).push(hor?[w.x1,w.x2]:[w.y1,w.y2]); }
+    for(const [k,seg] of file){
+      const o=k[0], c=+k.slice(1), d=o==='H'?dn.x:dn.y;
+      seg.sort((p,q)=>p[0]-q[0]);
+      const catene=[]; for(const p of seg){ const u=catene[catene.length-1]; if(u && u[u.length-1]===p[0]) u.push(p[1]); else catene.push([p[0],p[1]]); }
+      for(const pts of catene){
+        if(pts.length<3) continue;
+        const cand=[];
+        for(let i=0;i<pts.length;i++) for(let j=i+2;j<pts.length;j++){
+          const v=d(pts[i],pts[j]); if(v==null || v<=0.005 || noto(o,c,pts[i],pts[j])) continue;
+          let ignoto=false; for(let t=i;t<j;t++) if(!noto(o,c,pts[t],pts[t+1])) ignoto=true;
+          if(ignoto) cand.push({o, c, a:pts[i], b:pts[j], val:Math.round(v*100)/100});
+        }
+        cand.sort((p,q)=>(q.b-q.a)-(p.b-p.a));
+        for(const t of cand) if(!totali.some(u=>u.o===o && u.c===c && t.a<u.b && t.b>u.a)) totali.push(t);
+      }
     }
   }
   /* ── QUALE MURO MISURARE ──
@@ -879,8 +916,8 @@ const Pianta=(function(){
       for(const i of suggeriti){ const w=walls[i]; if(w){ ctx.moveTo(w.x1,w.y1); ctx.lineTo(w.x2,w.y2); } }
       ctx.stroke(); ctx.setLineDash([]); ctx.lineCap='round';
     }
-    if(walls[selWall]){
-      const w=walls[selWall];
+    if(quotaMuro || walls[selWall]){
+      const w=quotaMuro || walls[selWall];
       ctx.strokeStyle=t.accent; ctx.lineWidth=9/s; ctx.beginPath(); ctx.moveTo(w.x1,w.y1); ctx.lineTo(w.x2,w.y2); ctx.stroke();
     }
     // vani porta considerati chiusi: tratteggio
@@ -955,6 +992,17 @@ const Pianta=(function(){
       const tw=ctx.measureText(txt).width+10;
       ctx.fillStyle=t.paper; ctx.fillRect(-tw/2,-19,tw,15);
       ctx.fillStyle= q.d ? t.muted : t.accent; ctx.fillText(txt,0,-11);
+      ctx.restore();
+    }
+    for(const q of totali){
+      const m= q.o==='H' ? toScreen({x:(q.a+q.b)/2, y:q.c}) : toScreen({x:q.c, y:(q.a+q.b)/2});
+      if((q.b-q.a)*s<40) continue;
+      const txt='↔ '+f2(q.val)+' m';
+      ctx.font=`600 11.5px 'Inter', system-ui, sans-serif`;
+      ctx.save(); ctx.translate(m.x, m.y); if(q.o==='V') ctx.rotate(-Math.PI/2);
+      const tw=ctx.measureText(txt).width+10;
+      ctx.fillStyle=t.paper; ctx.fillRect(-tw/2,5,tw,15);
+      ctx.fillStyle=t.muted; ctx.fillText(txt,0,13);
       ctx.restore();
     }
     for(const i of suggeriti){
@@ -1442,7 +1490,32 @@ const Pianta=(function(){
   });
   /* ── finestra "Misura del muro" ── */
   const quotaModal=$('quotaModal'), qVal=$('qVal');
-  let quotaMuro=null;
+  let quotaMuro=null, quotaPezzo=null, quotaTutto=null;
+  // muri in fila (es. una parete divisa da un tramezzo): si può misurare il
+  // pezzo toccato o tutta la parete
+  function trattoDi(w){
+    const hor=w.y1===w.y2;
+    const fila=walls.filter(o=>hor ? (o.y1===o.y2 && o.y1===w.y1) : (o.x1===o.x2 && o.x1===w.x1));
+    let a=hor?w.x1:w.y1, b=hor?w.x2:w.y2, cambio=true;
+    while(cambio){ cambio=false; for(const o of fila){ const oa=hor?o.x1:o.y1, ob=hor?o.x2:o.y2;
+      if(ob===a && oa<a){ a=oa; cambio=true; } if(oa===b && ob>b){ b=ob; cambio=true; } } }
+    return hor ? {x1:a,y1:w.y1,x2:b,y2:w.y1} : {x1:w.x1,y1:a,x2:w.x1,y2:b};
+  }
+  function sceltaTratto(tutto){
+    quotaMuro=Object.assign({}, tutto ? quotaTutto : quotaPezzo);
+    $('qTratto').querySelectorAll('button').forEach(b=>b.classList.toggle('on', (b.dataset.t==='tutto')===!!tutto));
+    const q=quotaDi(quotaMuro), hor=quotaMuro.y1===quotaMuro.y2;
+    // misura già ricavata dalle altre: suggerita in grigio nella casella
+    let dd=null; if(!q){ const dn=distanzeNote(); dd= hor ? dn.x(quotaMuro.x1,quotaMuro.x2) : dn.y(quotaMuro.y1,quotaMuro.y2); }
+    qVal.value= q ? fmtIn(q.val) : '';
+    qVal.placeholder= dd>0.005 ? fmtIn(Math.round(dd*100)/100) : '3,40';
+    $('qDel').hidden=!q; $('qInfo').classList.remove('pz-err');
+    const w=quotaMuro;
+    $('qInfo').textContent= modoLaser ? 'Punta il laser e premi il pulsante: la misura arriva qui e si salva da sola.'
+      : (inScala && !q ? `Nel disegno: ${f2((hor?w.x2-w.x1:w.y2-w.y1)/PPM)} m` : 'Lunghezza del muro in metri, da spigolo a spigolo.');
+    requestDraw();
+  }
+  $('qTratto').addEventListener('click', e=>{ const b=e.target.closest('button'); if(!b || !quotaPezzo) return; sceltaTratto(b.dataset.t==='tutto'); try{ qVal.focus(); }catch(_){} });
   /* ── MISURE COL LASER ──
      Laser con Bluetooth in "modalità tastiera" (HID): la misura arriva come se
      fosse digitata. Con la modalità accesa, il tocco su un muro apre subito la
@@ -1472,7 +1545,7 @@ const Pianta=(function(){
   qVal.addEventListener('keydown', e=>{ if(e.key==='Tab'){ e.preventDefault(); inviaQuota(); } });
   const inviaQuota=()=>{ const f=$('quotaForm'); if(f.requestSubmit) f.requestSubmit(); else f.dispatchEvent(new Event('submit',{cancelable:true})); };
   $('qAltro').addEventListener('click', ()=>{
-    const i=walls.findIndex(w=>quotaMuro && w.x1===quotaMuro.x1 && w.y1===quotaMuro.y1 && w.x2===quotaMuro.x2 && w.y2===quotaMuro.y2);
+    const i=walls.findIndex(w=>quotaPezzo && w.x1===quotaPezzo.x1 && w.y1===quotaMuro.y1 && w.x2===quotaMuro.x2 && w.y2===quotaMuro.y2);
     chiudiQuota(); if(i<0) return;
     const w=walls[i], m={x:(w.x1+w.x2)/2, y:(w.y1+w.y2)/2};
     apriPop(i, toScreen(m), m);
@@ -1480,12 +1553,11 @@ const Pianta=(function(){
 
   function apriQuota(i){
     const w=walls[i]; if(!w) return;
-    quotaMuro=Object.assign({}, w); selWall=i; requestDraw();
-    const q=quotaDi(w), hor=w.y1===w.y2;
-    qVal.value= q ? fmtIn(q.val) : '';
-    $('qInfo').textContent= modoLaser ? 'Punta il laser e premi il pulsante: la misura arriva qui e si salva da sola.'
-      : (inScala && !q ? `Nel disegno: ${f2((hor?w.x2-w.x1:w.y2-w.y1)/PPM)} m` : 'Lunghezza del muro in metri, da spigolo a spigolo.');
-    $('qDel').hidden=!q; $('qInfo').classList.remove('pz-err');
+    selWall=i; quotaPezzo=Object.assign({}, w); quotaTutto=trattoDi(w);
+    const fila=quotaTutto.x1!==w.x1 || quotaTutto.y1!==w.y1 || quotaTutto.x2!==w.x2 || quotaTutto.y2!==w.y2;
+    $('qTratto').hidden=!fila;
+    // se c'è già la misura di tutta la parete (e non del pezzo) si parte da quella
+    sceltaTratto(fila && !quotaDi(w) && !!quotaDi(quotaTutto));
     $('qAltro').hidden=!modoLaser;
     rafficaInizio=0; clearTimeout(rafficaT);
     quotaModal.hidden=false;
@@ -1503,7 +1575,7 @@ const Pianta=(function(){
     if(m.y<top || m.y>bot){ view.ty+=(top+bot)/2-m.y; requestDraw(); }
   }
   if(window.visualViewport) window.visualViewport.addEventListener('resize', ()=>setTimeout(muroInVista, 50));
-  function chiudiQuota(){ quotaModal.hidden=true; quotaMuro=null; selWall=-1; requestDraw(); }
+  function chiudiQuota(){ quotaModal.hidden=true; quotaMuro=null; quotaPezzo=quotaTutto=null; selWall=-1; requestDraw(); }
   function salvaQuota(val){
     const w=quotaMuro; if(!w) return chiudiQuota();
     snapshot();
@@ -1841,5 +1913,5 @@ const Pianta=(function(){
   bottoniStoria();
   return {apri, chiudi, scala, aggiornaDoc, controllaLocale, compila, aperto:()=>aperto,
           _tagliaCode:(ws,max)=>tagliaCode(sistemaPareti(ws), max),   // per i test
-          _suggeriti:()=>suggeriti.map(i=>walls[i])};
+          _suggeriti:()=>suggeriti.map(i=>walls[i]), _totali:()=>totali, _muri:()=>walls};
 })();

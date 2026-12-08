@@ -11,7 +11,7 @@
 <meta name="apple-mobile-web-app-title" content="Facile Preventivo">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon-192.png">
-<link rel="stylesheet" href="style.css?v=45">
+<link rel="stylesheet" href="style.css?v=46">
 </head>
 <body>
 <!-- ═══ SCHERMATA DI ACCESSO (cancello: l'app sta sotto, coperta finché non entri) ═══ -->
@@ -318,6 +318,7 @@
       <h2 id="qTitle">Misura del muro</h2>
       <button type="button" class="pz-x" id="qClose" aria-label="Chiudi">×</button>
     </div>
+    <div class="pz-chips" id="qTratto" hidden><button type="button" class="pz-chip on" data-t="pezzo">Solo questo pezzo</button><button type="button" class="pz-chip" data-t="tutto">Tutto il muro</button></div>
     <label class="pz-f"><span>Lunghezza m</span><input id="qVal" inputmode="decimal" autocomplete="off" placeholder="3,40"></label>
     <p class="pz-scalanote" id="qInfo">—</p>
     <div class="pz-actions">
@@ -398,8 +399,8 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script src="app.js?v=45"></script>
-<script src="preventivo.js?v=45"></script>
-<script src="pianta.js?v=45"></script>
+<script src="app.js?v=46"></script>
+<script src="preventivo.js?v=46"></script>
+<script src="pianta.js?v=46"></script>
 </body>
 </html>
