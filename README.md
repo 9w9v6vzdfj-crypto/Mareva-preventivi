@@ -33,7 +33,8 @@ muro per la sua misura (che aiuta la messa in scala e compila da sola le
 misure delle stanze rettangolari; se a una stanza manca una sola misura per
 calcolarsi, i muri da misurare si tratteggiano in arancio; una parete divisa
 in pezzi, anche da un vano aperto tratteggiato, si misura a pezzi o tutta
-intera, e il totale noto dal muro opposto compare sotto), per porte e finestre (tolte dalle pareti di entrambi i lati; entrano nei
+intera, e il totale noto dal muro opposto compare sotto), per porte e finestre (si spostano tenendole premute mezzo secondo e
+trascinandole lungo i muri; tolte dalle pareti di entrambi i lati; entrano nei
 lavori solo se gli si dà un prezzo). Quando tutte le stanze hanno le misure la
 pianta **si mette in scala da sola** (minimi quadrati sulle linee della
 pianta). Con un misuratore laser Bluetooth in "modalità tastiera" (HID), da ⋯ Altro →

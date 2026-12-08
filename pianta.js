@@ -933,6 +933,11 @@ const Pianta=(function(){
       for(const f of infissi){
         const w=muroDi(f); if(!w) continue;
         const half=f.w/2/K, hor=f.o==='H';
+        if(sposta && infissi[sposta.fi]===f){
+          ctx.strokeStyle=t.accent; ctx.globalAlpha=.3; ctx.lineWidth=22/s; ctx.beginPath();
+          if(hor){ ctx.moveTo(f.x-half,f.y); ctx.lineTo(f.x+half,f.y); } else { ctx.moveTo(f.x,f.y-half); ctx.lineTo(f.x,f.y+half); }
+          ctx.stroke(); ctx.globalAlpha=1;
+        }
         const a= hor ? {x:f.x-half, y:f.y} : {x:f.x, y:f.y-half};
         const b= hor ? {x:f.x+half, y:f.y} : {x:f.x, y:f.y+half};
         ctx.strokeStyle=t.paper; ctx.lineWidth=7/s; ctx.beginPath(); ctx.moveTo(a.x,a.y); ctx.lineTo(b.x,b.y); ctx.stroke();
@@ -1290,6 +1295,7 @@ const Pianta=(function(){
     ptrs.set(e.pointerId, p);
     if(ptrs.size===2){
       // arriva il secondo dito: niente disegno, si passa a sposta/zoom
+      fineTieni(); if(sposta){ sposta=null; aggiorna(); }
       drawing=null; erasing=null; lastTap=null; gestureLock=true;
       const [a,b]=[...ptrs.values()];
       gesture={d0:Math.max(1,dist(a,b)), m0:{x:(a.x+b.x)/2, y:(a.y+b.y)/2}, v0:{...view}};
@@ -1302,13 +1308,48 @@ const Pianta=(function(){
     if(e.pointerType==='mouse' && e.button!==0) return;
     drawing={id:e.pointerId, pts:[toWorld(p)], spts:[p]};
     magnete=null;
+    // dito tenuto fermo su porta/finestra: dopo mezzo secondo si sposta
+    const fi=infissoVicino(toWorld(p), 22);
+    if(fi>=0) tieni={id:e.pointerId, fi, p0:p, t:setTimeout(avviaSposta, 450)};
     requestDraw();
   });
+  /* ── SPOSTARE PORTE E FINESTRE ──
+     Tenendo premuto mezzo secondo su un'apertura, la si trascina lungo i muri
+     (anche su un altro muro); l'apertura resta sempre tutta dentro il muro. */
+  let tieni=null, sposta=null;
+  function fineTieni(){ if(tieni){ clearTimeout(tieni.t); tieni=null; } }
+  function avviaSposta(){
+    if(!tieni || !infissi[tieni.fi]) return;
+    const t=tieni; tieni=null;
+    drawing=null; magnete=null;
+    snapshot();
+    sposta={id:t.id, fi:t.fi};
+    try{ navigator.vibrate && navigator.vibrate(15); }catch(_){}
+    toast('Trascina lungo i muri e lascia', 2200);
+    requestDraw();
+  }
+  function trascina(p){
+    const f=infissi[sposta.fi]; if(!f) return;
+    const wp=toWorld(p), K=metriPerUnita(), half=f.w/2/K;
+    let best=null, bd=48/view.s;
+    for(const w of walls){
+      const hor=w.y1===w.y2, lun=hor?w.x2-w.x1:w.y2-w.y1;
+      if(lun<2*half) continue;
+      const d=distSeg(wp,w.x1,w.y1,w.x2,w.y2); if(d<bd){ bd=d; best=w; }
+    }
+    if(!best) return;
+    const hor=best.y1===best.y2, da=hor?best.x1:best.y1, a=hor?best.x2:best.y2;
+    const c=Math.min(a-half, Math.max(da+half, hor?wp.x:wp.y));
+    f.o=hor?'H':'V'; f.x= hor?c:best.x1; f.y= hor?best.y1:c;
+    requestDraw();
+  }
   cv.addEventListener('pointermove', e=>{
     const p=sp(e);
     if(mode==='erase' && e.pointerType==='mouse' && !ptrs.size){ cursor=p; requestDraw(); }
     if(!ptrs.has(e.pointerId)) return;
     ptrs.set(e.pointerId, p);
+    if(sposta && e.pointerId===sposta.id){ trascina(p); return; }
+    if(tieni && e.pointerId===tieni.id && dist(p, tieni.p0)>8) fineTieni();
     if(gesture && ptrs.size>=2){
       const [a,b]=[...ptrs.values()];
       const d=Math.max(1,dist(a,b)), m={x:(a.x+b.x)/2, y:(a.y+b.y)/2};
@@ -1335,6 +1376,12 @@ const Pianta=(function(){
   function rilascio(e, annullato){
     if(!ptrs.has(e.pointerId)) return;
     ptrs.delete(e.pointerId);
+    if(tieni && tieni.id===e.pointerId) fineTieni();
+    if(sposta && e.pointerId===sposta.id){
+      sposta=null; aggiorna();
+      if(!ptrs.size) gestureLock=false;
+      toast('Apertura spostata · ↶ per annullare'); return;
+    }
     if(gesture){ if(ptrs.size<2){ gesture=null; saveSoon(); } }
     if(!ptrs.size) gestureLock=false;
     if(panning && e.pointerId===panning.id){ panning=null; saveSoon(); return; }
