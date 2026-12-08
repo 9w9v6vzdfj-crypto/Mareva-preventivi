@@ -652,3 +652,6 @@ select.wz-mini{width:auto;text-align:left}
 #piantaOv .pz-scalanote.pz-err{color:var(--danger);font-weight:600}
 .wz-toast{max-width:min(420px, calc(100% - 32px));border-radius:16px;line-height:1.35}
 #piantaOv .pz-toast{white-space:normal;text-align:center;border-radius:14px;max-width:min(440px, calc(100% - 32px));line-height:1.35}
+
+/* finestre sopra la tastiera: seguono la parte visibile dello schermo */
+.pz-modal,.wz-sheet-bg{top:var(--vv-top,0px);bottom:auto;height:var(--vv-h,100%)}

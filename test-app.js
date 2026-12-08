@@ -453,5 +453,30 @@ try {
   check('Misure dedotte, stanze compilate e stanza a L senza il bagno', ok, JSON.stringify({ ded, compilate, loc, pav }));
 } catch (e) { check('Misure dedotte, stanze compilate e stanza a L senza il bagno', false, e.message); }
 
+// 21) Stanza che non si calcola per una misura mancante: si indica quale muro misurare.
+try {
+  const sb = loadApp({});
+  boot(sb);
+  const C = 12, k = 4, P = (x, y) => ({ x: x * k * C, y: y * k * C });
+  const seg = (a, b, c, d) => { const p = P(a, b), q = P(c, d); return { x1: Math.min(p.x, q.x), y1: Math.min(p.y, q.y), x2: Math.max(p.x, q.x), y2: Math.max(p.y, q.y) }; };
+  const d = JSON.parse(JSON.stringify(DOC));
+  d.via = 'disegno'; d.locali = [];
+  // casa 10×14: camera in alto a destra (x 5..10, y 0..6), bagno sotto (x 7..10, y 6..14),
+  // il soggiorno a L prende il resto. Misure: tutto in alto, i due pezzi, l'altezza a sinistra.
+  d.pianta = { walls: [seg(0,0,5,0), seg(5,0,10,0), seg(0,14,7,14), seg(7,14,10,14), seg(0,0,0,14), seg(10,0,10,6), seg(10,6,10,14), seg(5,0,5,6), seg(5,6,7,6), seg(7,6,10,6), seg(7,6,7,14)], rooms: [], infissi: [],
+    quote: [ { o:'H', c:14*k*C, a:0, b:10*k*C, val:5.5 }, { o:'H', c:0, a:0, b:5*k*C, val:2.7 },
+             { o:'V', c:0, a:0, b:14*k*C, val:8 }, { o:'V', c:5*k*C, a:0, b:6*k*C, val:3.5 } ] };
+  run(sb, 'doc=normalizzaDoc(' + JSON.stringify(d) + '); Pianta.aggiornaDoc(doc);');
+  run(sb, 'Pianta.compila(doc); Pianta.aggiornaDoc(doc);');
+  const sug = JSON.parse(run(sb, 'JSON.stringify(Pianta._suggeriti())'));
+  // i muri da misurare sono pezzi orizzontali che arrivano alla linea x=7
+  const giusto = sug.length > 0 && sug.every(w => w.y1 === w.y2 && (w.x1 === 7*k*C || w.x2 === 7*k*C));
+  // misurato quel muro (7..10 = 2 m), il soggiorno si compila: niente più suggerimenti
+  const w = sug.find(w => w.x2 === 10*k*C) || sug[0];
+  run(sb, 'doc.pianta.quote.push(' + JSON.stringify({ o:'H', c:w.y1, a:w.x1, b:w.x2, val: w.x2 === 10*k*C ? 2 : 1 }) + '); Pianta.aggiornaDoc(doc); Pianta.compila(doc); Pianta.aggiornaDoc(doc);');
+  const dopo = JSON.parse(run(sb, 'JSON.stringify({s:Pianta._suggeriti().length, mis:doc.locali.filter(l=>l.L>0&&l.W>0).length, n:doc.locali.length})'));
+  check('Stanza non calcolabile: indica il muro da misurare', giusto && dopo.s === 0 && dopo.mis === dopo.n, JSON.stringify({ sug, dopo }));
+} catch (e) { check('Stanza non calcolabile: indica il muro da misurare', false, e.message); }
+
 console.log('\n' + (fail === 0 ? `🟢 TUTTO VERDE — ${pass} test superati` : `🔴 ${fail} test FALLITI (${pass} superati)`));
 process.exit(fail === 0 ? 0 : 1);
