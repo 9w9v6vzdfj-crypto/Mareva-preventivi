@@ -478,5 +478,31 @@ try {
   check('Stanza non calcolabile: indica il muro da misurare', giusto && dopo.s === 0 && dopo.mis === dopo.n, JSON.stringify({ sug, dopo }));
 } catch (e) { check('Stanza non calcolabile: indica il muro da misurare', false, e.message); }
 
+// 22) Muro diviso da un vano aperto (linea tratteggiata) e totale dei pezzi dal muro opposto.
+try {
+  const sb = loadApp({});
+  boot(sb);
+  const C = 12, k = 4, U = k * C, P = (x, y) => ({ x: x * U, y: y * U });
+  const seg = (a, b, c, d) => { const p = P(a, b), q = P(c, d); return { x1: Math.min(p.x, q.x), y1: Math.min(p.y, q.y), x2: Math.max(p.x, q.x), y2: Math.max(p.y, q.y) }; };
+  const d = JSON.parse(JSON.stringify(DOC));
+  d.via = 'disegno'; d.locali = [];
+  // il tramezzo x=7 si ferma a 12,5: il pezzo fino al muro in basso è un vano aperto
+  d.pianta = { walls: [seg(0,0,5,0), seg(5,0,10,0), seg(0,14,10,14), seg(0,0,0,14), seg(10,0,10,6), seg(10,6,10,14),
+                       seg(5,0,5,6), seg(4,6,5,6), seg(5,6,7,6), seg(7,6,10,6), seg(7,6,7,12.5)], rooms: [], infissi: [], chiudiAperture: true,
+    quote: [ { o:'H', c:14*U, a:0, b:10*U, val:5.5 }, { o:'H', c:0, a:0, b:5*U, val:2.7 }, { o:'H', c:0, a:5*U, b:10*U, val:2.8 },
+             { o:'V', c:0, a:0, b:14*U, val:8 }, { o:'V', c:5*U, a:0, b:6*U, val:3.5 } ] };
+  run(sb, 'doc=normalizzaDoc(' + JSON.stringify(d) + '); Pianta.aggiornaDoc(doc); Pianta.compila(doc); Pianta.aggiornaDoc(doc);');
+  const muri = JSON.parse(run(sb, 'JSON.stringify(Pianta._muri())'));
+  const diviso = muri.some(w => w.y1 === 14*U && w.x1 === 7*U && w.x2 === 10*U) && muri.some(w => w.y1 === 14*U && w.x1 === 0 && w.x2 === 7*U);
+  const tot = JSON.parse(run(sb, 'JSON.stringify(Pianta._totali())'));
+  const totale = tot.some(q => q.o === 'H' && q.c === 6*U && q.a === 5*U && q.b === 10*U && q.val === 2.8);
+  const sug = JSON.parse(run(sb, 'JSON.stringify(Pianta._suggeriti())'));
+  const pezzo = sug.some(w => w.y1 === 14*U && w.x1 === 7*U && w.x2 === 10*U);
+  run(sb, 'doc.pianta.quote.push({o:"H", c:' + 14*U + ', a:' + 7*U + ', b:' + 10*U + ', val:2}); Pianta.aggiornaDoc(doc); Pianta.compila(doc); Pianta.aggiornaDoc(doc);');
+  const loc = JSON.parse(run(sb, 'JSON.stringify(doc.locali.map(l=>[l.L,l.W]))'));
+  const tutte = loc.length === 3 && loc.every(([L, W]) => L > 0 && W > 0) && loc.some(([L, W]) => L === 3.5 && W === 8);
+  check('Vano aperto divide il muro; totale dei pezzi dal muro opposto', diviso && totale && pezzo && tutte, JSON.stringify({ diviso, tot, pezzo, loc }));
+} catch (e) { check('Vano aperto divide il muro; totale dei pezzi dal muro opposto', false, e.message); }
+
 console.log('\n' + (fail === 0 ? `🟢 TUTTO VERDE — ${pass} test superati` : `🔴 ${fail} test FALLITI (${pass} superati)`));
 process.exit(fail === 0 ? 0 : 1);
