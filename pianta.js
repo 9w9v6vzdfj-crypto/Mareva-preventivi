@@ -999,6 +999,7 @@ const Pianta=(function(){
       ctx.fillStyle= q.d ? t.muted : t.accent; ctx.fillText(txt,0,-11);
       ctx.restore();
     }
+    disegnaDistanze(t);
     for(const q of totali){
       const m= q.o==='H' ? toScreen({x:(q.a+q.b)/2, y:q.c}) : toScreen({x:q.c, y:(q.a+q.b)/2});
       if((q.b-q.a)*s<40) continue;
@@ -1323,25 +1324,40 @@ const Pianta=(function(){
     const t=tieni; tieni=null;
     drawing=null; magnete=null;
     snapshot();
-    sposta={id:t.id, fi:t.fi};
+    const f=infissi[t.fi], w=muroDi(f);
+    if(!w) return;
+    // resta sul suo muro, tra i due spigoli della stanza, e si muove quanto
+    // il dito (anche di poco), senza saltare dove sta il dito
+    sposta={id:t.id, fi:t.fi, muro:Object.assign({}, w), c0: f.o==='H'?f.x:f.y, p0:toWorld(t.p0)};
     try{ navigator.vibrate && navigator.vibrate(15); }catch(_){}
-    toast('Trascina lungo i muri e lascia', 2200);
+    toast('Trascina lungo il muro e lascia', 2200);
     requestDraw();
   }
   function trascina(p){
     const f=infissi[sposta.fi]; if(!f) return;
-    const wp=toWorld(p), K=metriPerUnita(), half=f.w/2/K;
-    let best=null, bd=48/view.s;
-    for(const w of walls){
-      const hor=w.y1===w.y2, lun=hor?w.x2-w.x1:w.y2-w.y1;
-      if(lun<2*half) continue;
-      const d=distSeg(wp,w.x1,w.y1,w.x2,w.y2); if(d<bd){ bd=d; best=w; }
-    }
-    if(!best) return;
-    const hor=best.y1===best.y2, da=hor?best.x1:best.y1, a=hor?best.x2:best.y2;
-    const c=Math.min(a-half, Math.max(da+half, hor?wp.x:wp.y));
-    f.o=hor?'H':'V'; f.x= hor?c:best.x1; f.y= hor?best.y1:c;
+    const wp=toWorld(p), K=metriPerUnita(), half=f.w/2/K, m=sposta.muro, hor=f.o==='H';
+    const da=hor?m.x1:m.y1, a=hor?m.x2:m.y2;
+    if(a-da<2*half) return;
+    const c=Math.min(a-half, Math.max(da+half, sposta.c0+(hor? wp.x-sposta.p0.x : wp.y-sposta.p0.y)));
+    if(hor) f.x=c; else f.y=c;
     requestDraw();
+  }
+  // durante lo spostamento: distanza dell'apertura dai due capi del muro
+  function disegnaDistanze(t){
+    const f=sposta && infissi[sposta.fi]; if(!f) return;
+    const K=metriPerUnita(), half=f.w/2/K, m=sposta.muro, hor=f.o==='H';
+    const c=hor?f.x:f.y, da=hor?m.x1:m.y1, a=hor?m.x2:m.y2;
+    const lati=[[da, c-half], [c+half, a]];
+    ctx.font=`700 12px 'Inter', system-ui, sans-serif`;
+    for(const [u,v] of lati){
+      const mid=(u+v)/2, pt=toScreen(hor?{x:mid,y:f.y}:{x:f.x,y:mid});
+      const txt=f2(Math.max(0,(v-u)*K))+' m';
+      ctx.save(); ctx.translate(pt.x, pt.y); if(!hor) ctx.rotate(-Math.PI/2);
+      const tw=ctx.measureText(txt).width+12;
+      ctx.fillStyle=t.accent; ctx.fillRect(-tw/2,6,tw,18);
+      ctx.fillStyle='#fff'; ctx.fillText(txt,0,15);
+      ctx.restore();
+    }
   }
   cv.addEventListener('pointermove', e=>{
     const p=sp(e);
