@@ -488,6 +488,7 @@ const Pianta=(function(){
     // porte e finestre: la loro superficie si toglie dalle pareti dei locali su
     // ciascun lato del muro (una porta tra due stanze conta per entrambe)
     calcolaDedotte();
+    calcolaSuggeriti();
     regions.forEach(r=>{ r.ded=0; r.nInf=0; });
     for(const f of infissi){
       if(!muroDi(f)) continue;
@@ -649,6 +650,30 @@ const Pianta=(function(){
       const v= hor ? dn.x(a,b) : dn.y(a,b);
       if(v!=null && v>0.005) dedotte.push({o:hor?'H':'V', c:hor?w.y1:w.x1, a, b, val:Math.round(v*100)/100});
     }
+  }
+  /* ── QUALE MURO MISURARE ──
+     Una stanza con una sola direzione nota (es. l'altezza 8,00 sì, la
+     larghezza no) non si può calcolare: si cercano i muri che, misurati,
+     collegano i due lati che mancano. Vengono tratteggiati in arancio. */
+  let suggeriti=[];
+  function calcolaSuggeriti(){
+    suggeriti=[]; regions.forEach(r=>{ r.manca=false; });
+    if(!grid || !walls.length || !quote.length) return;
+    const dn=distanzeNote(), set=new Set();
+    regions.forEach(r=>{
+      if(!r.data || misurato(r.data)) return;
+      const xa=(r.minx+grid.gx0)*CELL, xb=(r.maxx+1+grid.gx0)*CELL, ya=(r.miny+grid.gy0)*CELL, yb=(r.maxy+1+grid.gy0)*CELL;
+      const kx=dn.x(xa,xb)!=null, ky=dn.y(ya,yb)!=null;
+      if(kx===ky) return;          // tutte e due note (si compila da sola) o nessuna
+      const hor=!kx, a=hor?xa:ya, b=hor?xb:yb, d=hor?dn.x:dn.y;
+      walls.forEach((w,i)=>{
+        if((w.y1===w.y2)!==hor || quotaDi(w)) return;
+        const p=hor?w.x1:w.y1, q=hor?w.x2:w.y2;
+        if(d(p,q)!=null) return;
+        if((d(a,p)!=null && d(q,b)!=null) || (d(a,q)!=null && d(p,b)!=null)){ set.add(i); r.manca=true; }
+      });
+    });
+    suggeriti=[...set];
   }
   // stanze senza misure ma con le linee collegate da misure: si compilano da sole
   function compilaDaQuote(){
@@ -849,6 +874,11 @@ const Pianta=(function(){
     for(const w of walls){ ctx.moveTo(w.x1,w.y1); ctx.lineTo(w.x2,w.y2); }
     for(const w of angoli){ ctx.moveTo(w.x1,w.y1); ctx.lineTo(w.x2,w.y2); }
     ctx.stroke();
+    if(suggeriti.length){
+      ctx.strokeStyle=t.danger; ctx.lineWidth=5/s; ctx.lineCap='butt'; ctx.setLineDash([9/s,7/s]); ctx.beginPath();
+      for(const i of suggeriti){ const w=walls[i]; if(w){ ctx.moveTo(w.x1,w.y1); ctx.lineTo(w.x2,w.y2); } }
+      ctx.stroke(); ctx.setLineDash([]); ctx.lineCap='round';
+    }
     if(walls[selWall]){
       const w=walls[selWall];
       ctx.strokeStyle=t.accent; ctx.lineWidth=9/s; ctx.beginPath(); ctx.moveTo(w.x1,w.y1); ctx.lineTo(w.x2,w.y2); ctx.stroke();
@@ -927,6 +957,17 @@ const Pianta=(function(){
       ctx.fillStyle= q.d ? t.muted : t.accent; ctx.fillText(txt,0,-11);
       ctx.restore();
     }
+    for(const i of suggeriti){
+      const w=walls[i]; if(!w) continue;
+      const hor=w.y1===w.y2, lun=(hor?w.x2-w.x1:w.y2-w.y1)*s; if(lun<28) continue;
+      const m=toScreen({x:(w.x1+w.x2)/2, y:(w.y1+w.y2)/2});
+      ctx.font=`700 12px 'Inter', system-ui, sans-serif`;
+      ctx.save(); ctx.translate(m.x, m.y); if(!hor) ctx.rotate(-Math.PI/2);
+      const tw=ctx.measureText('misura ?').width+10;
+      ctx.fillStyle=t.paper; ctx.fillRect(-tw/2,-19,tw,15);
+      ctx.fillStyle=t.danger; ctx.fillText('misura ?',0,-11);
+      ctx.restore();
+    }
     if(!walls.length && !drawing){
       const cy=H*.46;
       ctx.fillStyle=t.muted;
@@ -947,7 +988,8 @@ const Pianta=(function(){
         // i metri quadri compaiono solo dopo che le misure sono state inserite
         if(bh>=fs*3) lines.push({txt:f1(calcola(r.data, r).floor)+' m²', font:fl, col:t.ink});
         if(bh>=fs*4.6) lines.push({txt:`${f2(r.data.L)} × ${f2(r.data.W)}`, font:fl, col:t.muted});
-      } else if(bh>=fs*3) lines.push({txt:'tocca qui', font:fl, col:t.accent});
+      } else if(r.manca && bh>=fs*3) lines.push({txt:'manca 1 misura', font:fl, col:t.danger});
+      else if(bh>=fs*3) lines.push({txt:'tocca qui', font:fl, col:t.accent});
       const lh=fs+3, y0=p.y-(lines.length-1)*lh/2;
       lines.forEach((ln,j)=>{
         ctx.font=ln.font;
@@ -1449,7 +1491,18 @@ const Pianta=(function(){
     quotaModal.hidden=false;
     // focus subito, dentro il tocco: su iPhone è l'unico modo per avere la casella pronta
     try{ qVal.focus(); qVal.select(); }catch(_){}
+    setTimeout(muroInVista, 400);
   }
+  // con la tastiera aperta il muro scelto resta visibile sopra la finestra
+  function muroInVista(){
+    if(quotaModal.hidden || !quotaMuro) return;
+    const vv=window.visualViewport, card=quotaModal.firstElementChild;
+    const top=(vv?vv.offsetTop:0)+80, bot=(vv?vv.offsetTop+vv.height:innerHeight)-(card?card.offsetHeight:0)-24;
+    if(bot-top<40) return;
+    const w=quotaMuro, m=toScreen({x:(w.x1+w.x2)/2, y:(w.y1+w.y2)/2});
+    if(m.y<top || m.y>bot){ view.ty+=(top+bot)/2-m.y; requestDraw(); }
+  }
+  if(window.visualViewport) window.visualViewport.addEventListener('resize', ()=>setTimeout(muroInVista, 50));
   function chiudiQuota(){ quotaModal.hidden=true; quotaMuro=null; selWall=-1; requestDraw(); }
   function salvaQuota(val){
     const w=quotaMuro; if(!w) return chiudiQuota();
@@ -1787,5 +1840,6 @@ const Pianta=(function(){
   function aggiornaDoc(d){ carica(d); alChiudere=null; ricalcola(); esporta(); docRef=null; }
   bottoniStoria();
   return {apri, chiudi, scala, aggiornaDoc, controllaLocale, compila, aperto:()=>aperto,
-          _tagliaCode:(ws,max)=>tagliaCode(sistemaPareti(ws), max)};   // per i test
+          _tagliaCode:(ws,max)=>tagliaCode(sistemaPareti(ws), max),   // per i test
+          _suggeriti:()=>suggeriti.map(i=>walls[i])};
 })();

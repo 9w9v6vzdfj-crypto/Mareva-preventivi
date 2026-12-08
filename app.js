@@ -1220,6 +1220,14 @@ function avviaGuidaPrimoUso(){
 // ══════════════════════════════════════════════════════════
 //  INIT
 // ══════════════════════════════════════════════════════════
+/* Tastiera del telefono: le finestre in basso seguono la parte visibile dello
+   schermo (visualViewport), così la casella dove si scrive resta sopra la tastiera. */
+(function(){
+  const vv=typeof window!=='undefined' && window.visualViewport; if(!vv) return;
+  const agg=()=>{ const st=document.documentElement.style; st.setProperty('--vv-top', vv.offsetTop+'px'); st.setProperty('--vv-h', vv.height+'px'); };
+  vv.addEventListener('resize', agg); vv.addEventListener('scroll', agg); agg();
+})();
+
 document.addEventListener('DOMContentLoaded',()=>{
   wzInit();
   wzNuovo();
