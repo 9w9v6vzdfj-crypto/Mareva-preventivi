@@ -1,10 +1,11 @@
 // Cache-busting: cambia questo nome ad ogni rilascio per forzare l'aggiornamento.
-const CACHE = 'facile-preventivo-v52';
+const CACHE = 'facile-preventivo-v53';
 const ASSETS = [
   './',
   './index.html',
   './style.css',
   './app.js',
+  './foto.js',
   './preventivo.js',
   './pianta.js',
   './manifest.json',

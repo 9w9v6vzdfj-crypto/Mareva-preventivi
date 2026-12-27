@@ -603,12 +603,14 @@ function numDoc(n){ return String(n||'').replace(/^[^\p{L}\p{N}]+/u,'').trim(); 
 //  MODAL PDF — sistema unificato senza window.open()
 // ══════════════════════════════════════════════════════════
 let _pdfOpen = false;
+let _pdfFoto=Promise.resolve();   // le foto dell'allegato, lette da IndexedDB
 let _pdfDocId=null;     // preventivo mostrato (per nome del file e stato "inviato")
 function apriPdfModal(htmlContenuto, titolo, idDoc){
   _pdfDocId= idDoc==null ? null : idDoc;
   _pdfPronto=null;
   const bi=document.getElementById('btnInvia'); if(bi){ bi.disabled=false; bi.textContent='📤 Invia'; }
   document.getElementById('pdfModalContent').innerHTML = htmlContenuto;
+  _pdfFoto= htmlContenuto.includes('data-fotopdf') ? Foto.riempi(document.getElementById('pdfModalContent'), true).catch(()=>{}) : Promise.resolve();
   document.getElementById('pdfModalTitolo').textContent = titolo;
   const m = document.getElementById('pdfModal');
   m.style.display = 'block';
@@ -688,7 +690,7 @@ function inviaPDF(){
   }
   if(btn){ btn.disabled=true; btn.textContent='⏳ Preparo…'; }
   const fine=t=>{ if(btn){ btn.disabled=false; btn.textContent=t; } };
-  caricaScript('https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js').then(()=>{
+  caricaScript('https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js').then(()=>_pdfFoto).then(()=>{
     // contenitore fuori schermo; alla libreria si passa il foglio INTERNO, senza
     // posizionamento (altrimenti "fotografa" la zona fuori schermo: pagina bianca)
     const box=document.createElement('div');
@@ -747,7 +749,8 @@ function svgInImmagini(radice){
 
 // Stampa / salva PDF tramite iframe isolato: il documento dell'app NON viene
 // mai sostituito, quindi al termine si torna sempre all'app (niente blocchi su iOS).
-function stampaPDF(){
+async function stampaPDF(){
+  await _pdfFoto;
   try{
     const content = document.getElementById('pdfModalContent').innerHTML;
     const titolo  = (document.getElementById('pdfModalTitolo').textContent || 'Documento').replace(/[<>]/g,'');
@@ -768,6 +771,7 @@ function stampaPDF(){
     doc.write('<!doctype html><html lang="it"><head><meta charset="utf-8"><title>'+titolo+'</title><style>'+css+'</style></head><body>'+content+'</body></html>');
     doc.close();
     const cleanup = ()=>{ try{ iframe.remove(); }catch(e){} };
+    await Promise.all([...doc.images].map(im=>im.decode ? im.decode().catch(()=>{}) : 0));
     setTimeout(function(){
       try{
         iframe.contentWindow.focus();
@@ -889,6 +893,7 @@ function elimina(id){
   preventivi=preventivi.filter(p=>String(p.id)!==String(id));
   Store.savePreventivi(preventivi);
   Store.segnaEliminato('prev', id); // per la sync: eliminato anche sul cloud
+  Foto.togliDoc(id);
   // Se era il preventivo aperto, si riparte da uno nuovo: altrimenti
   // l'auto-salvataggio lo farebbe "risorgere" al prossimo tocco.
   if(doc && String(id)===String(doc.id)) wzNuovo();

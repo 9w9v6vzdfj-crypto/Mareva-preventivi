@@ -8,7 +8,7 @@ const vm = require('vm');
 const path = require('path');
 const crypto = require('crypto');
 
-const FILES = ['app.js', 'preventivo.js', 'pianta.js'];
+const FILES = ['app.js', 'foto.js', 'preventivo.js', 'pianta.js'];
 
 let pass = 0, fail = 0;
 function check(name, ok, detail) {
@@ -682,6 +682,23 @@ prova9('Muro obliquo: area e perimetro giusti, anche in scala', sb => {
 prova9('Verso delle porte: quattro posizioni, tutte sul vano', sb => {
   const r = JSON.parse(run(sb, `JSON.stringify([0,1,2,3].map(v=>{const g=anta('H',{x:0,y:0},{x:10,y:0},v); return [g.e.x,g.l.x,g.l.y,g.orario];}))`));
   return { ok: JSON.stringify(r) === '[[0,0,10,true],[10,10,10,false],[0,0,-10,false],[10,10,-10,true]]', r };
+});
+
+// ── Foto dei locali (v53) ──
+prova9('Foto: nel PDF solo se scelte, codici puliti, non passano al modello', sb => {
+  run(sb, `var df=nuovoDoc(); df.cliente.nome='Prova'; var lf=nuovoLocale(1,'Bagno'); lf.foto=['abc123def','"><img src=x>','fgh456ijk']; df.locali=[lf]; df=normalizzaDoc(df);`);
+  const r = JSON.parse(run(sb, `JSON.stringify({ids:df.locali[0].foto, no:buildPdfPrev(df).includes('data-foto'), si:(df.fotoPdf=true, (buildPdfPrev(df).match(/<img data-foto=/g)||[]).length)})`));
+  run(sb, `preventivi=[df]; wzModello(df.id);`);
+  const m = JSON.parse(run(sb, 'JSON.stringify([doc.locali[0].foto, doc.fotoPdf])'));
+  return { ok: r.ids.length === 2 && !r.no && r.si === 2 && m[0].length === 0 && m[1] === false, r, m };
+});
+prova9('Foto: due stanze unite tengono le foto di entrambe', sb => {
+  const due = [S9(0,0,5,0), S9(5,0,10,0), S9(0,10,5,10), S9(5,10,10,10), S9(0,0,0,10), S9(10,0,10,10)];
+  pianta9(sb, due.concat([S9(5,0,5,10)]));
+  run(sb, `doc.locali[0].foto=['aaaaaa1']; doc.locali[1].foto=['bbbbbb2'];`);
+  run(sb, `Pianta._modifica(doc, ${JSON.stringify(due)});`);
+  const f = JSON.parse(run(sb, 'JSON.stringify(doc.locali.map(l=>l.foto))'));
+  return { ok: f.length === 1 && f[0].length === 2, f };
 });
 
 console.log('\n' + (fail === 0 ? `🟢 TUTTO VERDE — ${pass} test superati` : `🔴 ${fail} test FALLITI (${pass} superati)`));
