@@ -581,5 +581,42 @@ prova9('9. Centimetri riconosciuti nelle misure', sb => {
   return { ok: JSON.stringify(r) === '[3.4,2.7,4,4.2,100.5]', r };
 });
 
+// ── Preventivo più completo (v50) ──
+prova9('Battiscopa (senza porte) e rivestimento (tolto dalla tinteggiatura)', sb => {
+  run(sb, `doc=normalizzaDoc(${JSON.stringify(DOC)}); const b=doc.locali[1]; b.L=2.5; b.W=2; b.hRiv=2;
+    b.inf=[Object.assign(nuovoInfisso('porta'),{prezzo:0})]; b.lav={bt:true,rv:true,tp:true}; b.imp=impVuoti(); b.man=[];`);
+  const r = JSON.parse(run(sb, `JSON.stringify(locRighe(doc.locali[1],doc.prezzi).slice(0,3).map(x=>[x.nome,+x.q.toFixed(2),x.u]))`));
+  // perimetro 9 − porta 0,8 = 8,2 ml; × 2 = 16,4 m²; pareti 24,3 − 1,68 − 16,4 = 6,22
+  return { ok: JSON.stringify(r) === '[["Tinteggiatura pareti",6.22,"m²"],["Posa battiscopa",8.2,"ml"],["Posa rivestimento",16.4,"m²"]]', r };
+});
+prova9('Voci, clienti, IVA e pagamento ricordati dai preventivi fatti', sb => {
+  run(sb, `var vecchio=normalizzaDoc(${JSON.stringify(DOC)}); vecchio.iva=10; vecchio.pagamento='Saldo a fine lavori'; vecchio.mod=5; preventivi=[vecchio]; doc=null; wzNuovo();`);
+  const r = JSON.parse(run(sb, `JSON.stringify({iva:doc.iva, pag:doc.pagamento, voci:vociRicordate('locale').map(v=>[v.nome,v.p]), cli:clientiRicordati('ros').map(c=>c.nome), no:clientiRicordati('zz').length})`));
+  run(sb, `wzUsaCliente('Mario Rossi')`);
+  return { ok: r.iva === 10 && r.pag === 'Saldo a fine lavori' && JSON.stringify(r.voci) === '[["Posa rivestimento",35]]' && r.cli[0] === 'Mario Rossi' && r.no === 0 && run(sb, 'doc.cliente.nome') === 'Mario Rossi', r };
+});
+prova9('Pagamento con gli importi: la somma è il totale', sb => {
+  run(sb, `doc=normalizzaDoc(${JSON.stringify(DOC)}); doc.pagamento=PAGAMENTI[0];`);
+  const t = run(sb, 'testoPagamento(doc)'), tot = run(sb, 'docTotali(doc).tot');
+  const imp = [...t.matchAll(/€ ([\d.,]+)/g)].map(m => parseFloat(m[1].replace(/\./g, '').replace(',', '.')));
+  run(sb, `doc.pagamento='30% subito';`);
+  return { ok: imp.length === 3 && near(imp.reduce((a, b) => a + b, 0), Math.round(tot * 100) / 100) && run(sb, 'testoPagamento(doc)') === '30% subito' && run(sb, `doc.pagamento='X & Y'; buildPdfPrev(doc)`).includes('X &amp; Y'), t };
+});
+prova9('Controlli prima del PDF e stato "inviato" su conferma', sb => {
+  run(sb, `doc=normalizzaDoc(${JSON.stringify(DOC)}); doc.locali[2].corpo.tp=100; preventivi=[doc];`);
+  const pulito = JSON.parse(run(sb, 'JSON.stringify(docControlli(doc))'));
+  run(sb, `doc.locali[0].man=[{nome:'Nicchia',q:1,u:'pz',p:0}]; doc.cantiere=[{nome:'Pratiche',q:1,u:'a corpo',p:0}];`);
+  const due = JSON.parse(run(sb, 'JSON.stringify(docControlli(doc).map(x=>x.nome))'));
+  run(sb, `var chiesto=0; confirm=()=>{chiesto++; return false;}; _pdfDocId=doc.id; doc.stato='bozza'; chiediInviato();`);
+  const no = run(sb, 'preventivi[0].stato');
+  run(sb, `confirm=()=>{chiesto++; return true;}; chiediInviato(); chiediInviato();`);
+  return { ok: pulito.length === 1 && due.join() === 'Soggiorno,Bagno,Cantiere' && no === 'bozza' && run(sb, 'preventivi[0].stato') === 'inviato' && run(sb, 'chiesto') === 2, pulito, due, no };
+});
+prova9('Altezza unica: segue tutti i locali tranne le eccezioni', sb => {
+  run(sb, `doc=normalizzaDoc(${JSON.stringify(DOC)}); doc.locali[1].H=2.4; altezzaUnica(doc,3); wzAddLocale('Studio');`);
+  const h = JSON.parse(run(sb, 'JSON.stringify(doc.locali.map(l=>l.H))'));
+  return { ok: h.join() === '3,2.4,3,3', h };
+});
+
 console.log('\n' + (fail === 0 ? `🟢 TUTTO VERDE — ${pass} test superati` : `🔴 ${fail} test FALLITI (${pass} superati)`));
 process.exit(fail === 0 ? 0 : 1);

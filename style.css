@@ -655,3 +655,10 @@ select.wz-mini{width:auto;text-align:left}
 
 /* finestre sopra la tastiera: seguono la parte visibile dello schermo */
 .pz-modal,.wz-sheet-bg{top:var(--vv-top,0px);bottom:auto;height:var(--vv-h,100%)}
+
+/* altezza unica, voci ricordate, controlli */
+.wz-hall{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:600;padding:4px 2px}
+.wz-hall span{flex:1}.wz-hall .wz-input{width:92px;flex:0 0 92px;padding:9px 10px}.wz-hall small{color:var(--sub)}
+.wz-chip.mia{border-color:var(--accent);color:var(--accent);text-align:left}
+.wz-field .wz-chips:not(:empty){margin-top:8px}
+.wz-ctrl{display:flex;flex-direction:column;gap:7px}

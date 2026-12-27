@@ -139,7 +139,7 @@ const Pianta=(function(){
     // porte e finestre disegnate → infissi del locale, senza prezzo: entrano nei lavori solo se
     // nel preventivo gli si dà un prezzo (prezzo e aperture scelti lì restano)
     const TIPO={porta:'porta', finestra:'finestra', portafinestra:'portafinestra'};
-    docRef.locali.forEach(l=>{ l.dedExtra=0; });
+    docRef.locali.forEach(l=>{ l.dedExtra=0; l.dedP=0; });
     const vivi=new Set(), noti=new Map();
     docRef.locali.forEach(l=>l.inf.forEach(x=>{ if(x.pid && (!noti.has(x.pid) || prNum(x.prezzo))) noti.set(x.pid, x); }));
     infissi.forEach(f=>{
@@ -147,9 +147,9 @@ const Pianta=(function(){
       const lati=latiInfisso(f).map(ri=>regions[ri].data && locDi(regions[ri].data.locId)).filter(Boolean);
       if(!lati.length) return;
       const area=f.w*f.h;
-      if(!TIPO[f.tipo]){ lati.forEach(l=>{ l.dedExtra+=area; }); return; }   // vano: solo superficie
+      if(!TIPO[f.tipo]){ lati.forEach(l=>{ l.dedExtra+=area; l.dedP+=f.w; }); return; }   // vano: solo superficie
       const own=lati[0]; vivi.add(f.id);
-      lati.slice(1).forEach(l=>{ l.dedExtra+=area; });
+      lati.slice(1).forEach(l=>{ l.dedExtra+=area; if(f.tipo!=='finestra') l.dedP+=f.w; });
       docRef.locali.forEach(l=>{ if(l!==own) l.inf=l.inf.filter(x=>x.pid!==f.id); });
       let x=own.inf.find(x=>x.pid===f.id);
       if(!x){ x=noti.get(f.id); if(!x){ x=nuovoInfisso(TIPO[f.tipo]); x.pid=f.id; x.prezzo=0; } own.inf.push(x); }
@@ -860,7 +860,7 @@ const Pianta=(function(){
         l[d]= ok ? Math.round(v[d]*100)/100 : 0; l.auto[d]=ok;
       });
       if(locMisurato(l) && !prima) fatti.push(nomeLocale(r,i));
-      if(!(l.H>0)) l.H=2.7;
+      if(!(l.H>0)) l.H=docRef.H||2.7;
     });
     return fatti;
   }
@@ -1297,7 +1297,7 @@ const Pianta=(function(){
   fName.addEventListener('input', evidenziaNome);
   const fmtIn=v=> v>0 ? v.toFixed(2).replace('.',',') : '';
   function aggiornaRisultati(){
-    const d={L:num(fL.value), W:num(fW.value), H:num(fH.value)||2.7};
+    const d={L:num(fL.value), W:num(fW.value), H:num(fH.value)||(docRef&&docRef.H)||2.7};
     if(!misurato(d)){ Object.values(out).forEach(o=>o.textContent='—'); return; }
     const c=calcola(d, regions[selRegion]);
     out.floor.textContent=f2(c.floor)+' m²'; out.ceil.textContent=f2(c.ceil)+' m²';
@@ -1336,7 +1336,7 @@ const Pianta=(function(){
     const l=r.data && locDi(r.data.locId); if(!l){ chiudiModal(); return; }
     const nL=num(fL.value), nW=num(fW.value);
     const assi={L:nL!==l.L, W:nW!==l.W}, cambiate = assi.L || assi.W;
-    l.nome=fName.value.trim(); l.L=nL; l.W=nW; l.H=num(fH.value)||2.7;
+    l.nome=fName.value.trim(); l.L=nL; l.W=nW; l.H=num(fH.value)||(docRef&&docRef.H)||2.7;
     const anche=fissa(r, l, assi);
     if(cambiate && inScala){ inScala=false; avvisi=[]; }
     chiudiModal(); aggiorna();

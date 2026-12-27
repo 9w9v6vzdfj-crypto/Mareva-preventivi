@@ -261,8 +261,8 @@ function apriPrev(id){ if(wzApri(id)) goPage('nuovo'); }
 function pdfById(id){
   const p=preventivi.find(x=>String(x.id)===String(id)); if(!p) return;
   if(p.v!==2){ alert('Questo preventivo è della vecchia versione dell\'app: non si può più stampare.'); return; }
-  if(!confermaSenzaImporto(p)) return;
-  apriPdfModal(buildPdfPrev(p), 'Preventivo '+numDoc(p.numero));
+  if(!confermaControlli(p)) return;
+  apriPdfModal(buildPdfPrev(p), 'Preventivo '+numDoc(p.numero), p.id);
 }
 
 // ── Utility ──
@@ -568,7 +568,6 @@ function aggiornaPreviewImpresa(){
 }
 
 function intestazionePDF(){
-  const sottotitolo = 'Preventivo lavori';
   if(impresa.nome){
     return `
       <div>
@@ -580,8 +579,7 @@ function intestazionePDF(){
   }
   return `
     <div>
-      <div style="font-size:22px;font-weight:800;color:#111827">Facile <span style="color:#2563EB">Preventivo</span></div>
-      <div style="font-size:11px;color:#6B7280;text-transform:uppercase;letter-spacing:.5px">${sottotitolo}</div>
+      <div style="font-size:20px;font-weight:800;color:#111827">Preventivo lavori</div>
     </div>`;
 }
 // Numero progressivo basato sul MASSIMO numero esistente dell'anno corrente,
@@ -605,7 +603,9 @@ function numDoc(n){ return String(n||'').replace(/^[^\p{L}\p{N}]+/u,'').trim(); 
 //  MODAL PDF — sistema unificato senza window.open()
 // ══════════════════════════════════════════════════════════
 let _pdfOpen = false;
-function apriPdfModal(htmlContenuto, titolo){
+let _pdfDocId=null;     // preventivo mostrato (per nome del file e stato "inviato")
+function apriPdfModal(htmlContenuto, titolo, idDoc){
+  _pdfDocId= idDoc==null ? null : idDoc;
   _pdfPronto=null;
   const bi=document.getElementById('btnInvia'); if(bi){ bi.disabled=false; bi.textContent='📤 Invia'; }
   document.getElementById('pdfModalContent').innerHTML = htmlContenuto;
@@ -657,18 +657,27 @@ function caricaScript(src){
 }
 function _nomeFilePdf(){
   const t=(document.getElementById('pdfModalTitolo').textContent||'Preventivo').trim();
-  const cli=(typeof doc!=='undefined' && doc && doc.cliente && doc.cliente.nome) ? ' '+doc.cliente.nome : '';
+  const p=preventivi.find(x=>String(x.id)===String(_pdfDocId)), cli=(p && p.cliente && p.cliente.nome) ? ' '+p.cliente.nome : '';
   return (t+cli).replace(/[\\/:*?"<>|–]+/g,'-').replace(/\s+/g,' ').trim()+'.pdf';
 }
 function _condividiPdf(){
   const f=_pdfPronto; if(!f) return Promise.resolve();
   if(navigator.canShare && navigator.canShare({files:[f]})){
-    return navigator.share({files:[f], title:f.name}).catch(e=>{ if(e && e.name==='NotAllowedError') throw e; });
+    return navigator.share({files:[f], title:f.name}).then(()=>chiediInviato(), e=>{ if(e && e.name==='NotAllowedError') throw e; });
   }
   const url=URL.createObjectURL(f), a=document.createElement('a');
   a.href=url; a.download=f.name; document.body.appendChild(a); a.click(); a.remove();
   setTimeout(()=>URL.revokeObjectURL(url),2000);
+  setTimeout(chiediInviato, 600);
   return Promise.resolve();
+}
+// Dopo la condivisione: la bozza diventa "inviato" solo se lo si conferma.
+function chiediInviato(){
+  const p=preventivi.find(x=>String(x.id)===String(_pdfDocId));
+  if(!p || (p.stato||'bozza')!=='bozza') return;
+  if(!confirm('Segno il preventivo come inviato al cliente?')) return;
+  cambiaStato(p.id, 'inviato');
+  if(doc && String(doc.id)===String(p.id)) wzRender();
 }
 function inviaPDF(){
   const btn=document.getElementById('btnInvia');
@@ -833,6 +842,7 @@ function prevItemHTML(p,compact){
       <div>
         <div class="prev-item-name">${esc(p.cliente?.nome||'')||'<span style="color:var(--sub)">Senza nome</span>'} ${esc(p.cliente?.cognome||'')}</div>
         <div class="prev-item-num">${esc(numDoc(p.numero))} · ${esc(p.data||'')}${vecchio?'':` · ${nLoc} ${nLoc===1?'locale':'locali'}`}</div>
+        ${p.stato==='inviato'&&p.inviatoIl?`<div class="prev-item-num">${daQuanto(p.inviatoIl)}</div>`:''}
       </div>
       <span class="badge ${statoColors[p.stato]||'badge-gray'}">${esc(p.stato||'bozza')}</span>
     </div>
@@ -844,11 +854,16 @@ function prevItemHTML(p,compact){
   </div>`;
 }
 
+// "Inviato da 12 giorni": per ricordarsi di richiamare il cliente.
+function daQuanto(ts){
+  const g=Math.floor((Date.now()-ts)/864e5);
+  return g<1 ? 'Inviato oggi' : (g===1 ? 'Inviato ieri' : `Inviato da ${g} giorni`+(g>=7?' · conviene richiamare il cliente':''));
+}
 function cambiaStato(id,stato){
   const p=preventivi.find(p=>String(p.id)===String(id));
   if(!p) return;
-  p.stato=stato; p.mod=Date.now();
-  if(doc && String(doc.id)===String(id)) doc.stato=stato;
+  p.stato=stato; p.mod=Date.now(); if(stato==='inviato') p.inviatoIl=Date.now();
+  if(doc && String(doc.id)===String(id)){ doc.stato=stato; if(p.inviatoIl) doc.inviatoIl=p.inviatoIl; }
   Store.savePreventivi(preventivi); aggStats();
 }
 
