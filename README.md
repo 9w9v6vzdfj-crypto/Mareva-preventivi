@@ -28,6 +28,12 @@ pratiche…). Nella scheda del locale:
   scorrevole, fissa, quote in mm); la loro superficie è tolta dalle pareti;
 - **lavorazioni scritte a mano** (quantità, unità, prezzo) e **note** del locale.
 
+Battiscopa e rivestimento si calcolano dal perimetro, porte escluse; dove si
+posa il rivestimento non si conta la tinteggiatura. Lavorazioni a mano, clienti,
+IVA e pagamento si ripropongono dai preventivi già fatti (nessun archivio a
+parte). Prima del PDF si elencano le voci a zero o senza misure (`docControlli`);
+dopo l'invio si chiede se segnare il preventivo come inviato.
+
 Si può partire **disegnando la pianta col dito** (`pianta.js`, foglio a tutto
 schermo): le linee storte vengono raddrizzate e agganciate, ogni stanza chiusa
 diventa un locale del preventivo; si tocca una stanza per nome e misure, un
