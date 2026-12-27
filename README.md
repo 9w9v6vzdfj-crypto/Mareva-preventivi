@@ -19,7 +19,9 @@ pratiche…). Nella scheda del locale:
 
 - **lavori più usati** (demolizioni, massetto, pavimenti, intonaco,
   tinteggiature, controsoffitto) con prezzo al m²; i prezzi stanno nel
-  *listino* dell'impresa (chiesto una volta, modificabile da Impresa);
+  *listino* dell'impresa (chiesto una volta, modificabile da Impresa). Un prezzo
+  cambiato nella scheda vale solo per quel locale (`l.prezzi`), cambiato in "in
+  tutti i locali" vale per il preventivo; il listino si aggiorna solo su richiesta;
 - **impianti** elettrico e idraulico come voce a corpo, con dettagli facoltativi;
 - **infissi** col disegno tecnico in prospetto (funzione pura `disegnoInfisso`:
   "V" tratteggiata col vertice sul lato cerniere, vasistas, anta-ribalta,
@@ -41,6 +43,14 @@ pianta). Con un misuratore laser Bluetooth in "modalità tastiera" (HID), da ⋯
 "Misure col laser": si tocca un muro e la misura del laser si scrive e si
 salva da sola (Invio/Tab del laser, o raffica di caratteri < 0,2 s). C'è anche la vista 3D (Three.js da CDN, caricato solo se serve). La
 pianta 2D compare nei passi Misure e Lavori e in testa al PDF.
+
+Le misure **scritte** e quelle **ricavate** dai muri sono distinte (`l.auto`):
+le ricavate si ricalcolano sempre, così correggendo un muro la stanza lo segue.
+Dividendo una stanza la misura scritta resta sul muro intero; togliendo un muro
+i lavori delle due stanze si uniscono; le stanze tolte escono dal preventivo ma
+tornano se si richiudono nello stesso punto (`pianta.perse`). Nelle misure un
+intero da 100 in su è in centimetri (340 → 3,40 m); negli importi il punto è
+delle migliaia (1.500).
 
 La pianta si può aggiungere dopo (le stanze si collegano ai locali già
 scritti) o togliere (i locali restano). "Usa come modello" riparte da un
@@ -99,7 +109,8 @@ Regola: **non si rilascia se non è tutto verde**. Il workflow GitHub Actions
   stub del DOM: avvio con memoria vuota/corrotta/vecchio formato, calcoli
   (superfici, infissi, totali), contenuti e determinismo del PDF, escape HTML,
   salvataggio e listino, backup, sync, guida, abbonamento, isolamento account,
-  pianta senza schermo (stanze→locali, porte, messa in scala, PDF).
+  pianta senza schermo (stanze→locali, porte, messa in scala, PDF), i 9 errori
+  dell'audit su importi e misure.
 
 ## Rilascio
 

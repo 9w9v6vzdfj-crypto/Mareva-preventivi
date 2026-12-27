@@ -246,7 +246,7 @@ function goPage(name) {
   document.getElementById('pageTitle').textContent= name==='nuovo' && typeof wzStep!=='undefined' && wzStep ? 'Preventivo' : (PAGE_TITLES[name]||'');
   if(name!=='nuovo'){ wzChiudiScheda(true); const t=document.getElementById('wzToast'); if(t) t.style.display='none'; }
   if(name==='lista') renderLista();
-  if(name==='nuovo') wzRender();
+  if(name==='nuovo' && typeof wzRender==='function') wzRender();   // all'avvio l'editor può non essere ancora caricato
   if(name==='impostazioni') caricaImpresa();
   window.scrollTo(0,0);
 }
@@ -261,6 +261,7 @@ function apriPrev(id){ if(wzApri(id)) goPage('nuovo'); }
 function pdfById(id){
   const p=preventivi.find(x=>String(x.id)===String(id)); if(!p) return;
   if(p.v!==2){ alert('Questo preventivo è della vecchia versione dell\'app: non si può più stampare.'); return; }
+  if(!confermaSenzaImporto(p)) return;
   apriPdfModal(buildPdfPrev(p), 'Preventivo '+numDoc(p.numero));
 }
 
