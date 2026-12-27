@@ -333,9 +333,8 @@ function svgPianta(d, fase){
     const A= hor?[f.x-h,f.y]:[f.x,f.y-h], B= hor?[f.x+h,f.y]:[f.x,f.y+h];
     out+=`<line x1="${A[0]}" y1="${A[1]}" x2="${B[0]}" y2="${B[1]}" stroke="${pdf?'#fff':'#F7F8FA'}" stroke-width="${(sw*3).toFixed(2)}"/>`;
     if(f.tipo==='porta'||f.tipo==='portafinestra'){
-      const r=2*h, c=f.tipo==='porta'?'#111827':'#2563EB';
-      out+= hor ? `<path d="M${A[0]} ${A[1]}L${A[0]} ${A[1]+r}M${A[0]+r} ${A[1]}A${r} ${r} 0 0 1 ${A[0]} ${A[1]+r}" stroke="${c}" stroke-width="${(sw*.8).toFixed(2)}" fill="none"/>`
-                : `<path d="M${A[0]} ${A[1]}L${A[0]-r} ${A[1]}M${A[0]} ${A[1]+r}A${r} ${r} 0 0 1 ${A[0]-r} ${A[1]}" stroke="${c}" stroke-width="${(sw*.8).toFixed(2)}" fill="none"/>`;
+      const c=f.tipo==='porta'?'#111827':'#2563EB', g=anta(f.o, {x:A[0],y:A[1]}, {x:B[0],y:B[1]}, f.v);
+      out+=`<path d="M${g.e.x} ${g.e.y}L${g.l.x} ${g.l.y}M${g.c.x} ${g.c.y}A${g.r} ${g.r} 0 0 ${g.orario?1:0} ${g.l.x} ${g.l.y}" stroke="${c}" stroke-width="${(sw*.8).toFixed(2)}" fill="none"/>`;
     }
     if(f.tipo!=='porta'){
       const o=sw*1.1, c=f.tipo==='vano'?'#6B7280':'#2563EB';
