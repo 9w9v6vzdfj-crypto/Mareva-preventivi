@@ -11,7 +11,7 @@
 <meta name="apple-mobile-web-app-title" content="Facile Preventivo">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon-192.png">
-<link rel="stylesheet" href="style.css?v=51">
+<link rel="stylesheet" href="style.css?v=52">
 </head>
 <body>
 <!-- ═══ SCHERMATA DI ACCESSO (cancello: l'app sta sotto, coperta finché non entri) ═══ -->
@@ -263,6 +263,9 @@
   <button type="button" data-p="porta" role="menuitem"><svg viewBox="0 0 24 24"><path d="M5 21V4h10v17"/><path d="M3 21h14"/><circle cx="12" cy="13" r=".6"/></svg>Aggiungi porta</button>
   <button type="button" data-p="finestra" role="menuitem"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="1"/><path d="M12 4v16M4 12h16"/></svg>Aggiungi finestra</button>
   <button type="button" data-p="del" class="pz-warn" role="menuitem"><svg viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>Elimina muro</button>
+  <button type="button" data-p="obl-h" role="menuitem" hidden><svg viewBox="0 0 24 24"><path d="M3 12h18M7 8l-4 4 4 4M17 8l4 4-4 4"/></svg>Misura lato ↔</button>
+  <button type="button" data-p="obl-v" role="menuitem" hidden><svg viewBox="0 0 24 24"><path d="M12 3v18M8 7l4-4 4 4M8 17l4 4 4-4"/></svg>Misura lato ↕</button>
+  <button type="button" data-p="obl-del" class="pz-warn" role="menuitem" hidden><svg viewBox="0 0 24 24"><path d="M5 5v14h14"/></svg>Rimetti l'angolo dritto</button>
 </div>
 
 <section class="pz-drawer" id="drawer" aria-label="Computo dei locali">
@@ -358,6 +361,11 @@
       <label class="pz-f"><span>Altezza m</span><input id="iH" inputmode="decimal" autocomplete="off"></label>
       <label class="pz-f"><span>Da terra m</span><input id="iS" inputmode="decimal" autocomplete="off"></label>
     </div>
+    <div class="pz-dims pz-dist">
+      <label class="pz-f"><span id="iAL">Da sinistra m</span><input id="iA" inputmode="decimal" autocomplete="off"></label>
+      <label class="pz-f"><span id="iBL">Da destra m</span><input id="iB" inputmode="decimal" autocomplete="off"></label>
+      <button type="button" class="pz-verso" id="iVerso" aria-label="Cambia il verso di apertura"><svg viewBox="-12 -12 64 64" aria-hidden="true"></svg><span>Verso</span></button>
+    </div>
     <p class="pz-scalanote" id="iInfo">—</p>
     <div class="pz-actions">
       <button type="button" class="pz-btn pz-del" id="iDel" hidden>Elimina</button>
@@ -379,6 +387,8 @@
       <li><b>Muro</b><span>Tocca un muro per scrivere la sua misura, aggiungere una porta o una finestra, o eliminarlo. Le misure dei muri aiutano la messa in scala e compilano da sole le misure delle stanze rettangolari.</span></li>
       <li><b>Misura</b><span>"Misura le stanze", in alto, ti porta da un muro all'altro: scrivi e premi Avanti. Chiede solo le misure che servono, e alla fine l'altezza.</span></li>
       <li><b>Spessore</b><span>Le misure sono da muro a muro. I tramezzi contano 10 cm: si cambia da ⋯ Altro, "Muri interni".</span></li>
+      <li><b>Sposta</b><span>Tieni premuto un muro, una porta o una finestra: quando vibra, trascina.</span></li>
+      <li><b>Obliquo</b><span>Traccia una riga che taglia un angolo: diventa un muro obliquo.</span></li>
       <li><b>2 dita</b><span>Spostano il foglio e fanno lo zoom. Al computer: rotellina e Maiusc + trascina.</span></li>
       <li><b>↶ ↷</b><span>Annulla e Ripeti, sempre in basso: prova senza paura.</span></li>
       <li><b>In scala</b><span>Quando tutte le stanze hanno le misure, la pianta si mette in scala da sola.</span></li>
@@ -417,8 +427,8 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script src="app.js?v=51"></script>
-<script src="preventivo.js?v=51"></script>
-<script src="pianta.js?v=51"></script>
+<script src="app.js?v=52"></script>
+<script src="preventivo.js?v=52"></script>
+<script src="pianta.js?v=52"></script>
 </body>
 </html>

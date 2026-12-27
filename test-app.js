@@ -652,5 +652,37 @@ prova9('Spessore: stanza a L, area interna esatta prima e dopo la scala', sb => 
   return { ok: [prima, dopo].every(v => Math.abs(v[0] - 32.44) < .03 && near(v[1], 6.25)), prima, dopo };
 });
 
+// ── Spostare i muri, muri obliqui, verso delle porte (v52) ──
+prova9('Spostare un muro in scala: misure, porta e stanze lo seguono', sb => {
+  const due = [S9(0,0,5,0), S9(5,0,10,0), S9(0,10,5,10), S9(5,10,10,10), S9(0,0,0,10), S9(10,0,10,10), S9(5,0,5,10)];
+  pianta9(sb, due, [{ o:'H', c:0, a:0, b:240, val:3 }, { o:'V', c:0, a:0, b:480, val:4 }]);
+  run(sb, `doc.locali[0].nome='Sala'; doc.locali[1].nome='Camera'; doc.locali[1].L=2.5; doc.locali[1].auto.L=false; Pianta.compila(doc); Pianta.scala(doc);
+    doc.pianta.infissi=[{id:'p',o:'V',x:720,y:400,tipo:'porta',w:.8,h:2.1,sill:0}];`);
+  run(sb, `var im=doc.pianta.walls.findIndex(w=>w.x1===720&&w.x2===720); Pianta._modifica(doc, Pianta._sposta(im, 720+120));`);   // mezzo metro a destra
+  const l = loc9(sb), f = JSON.parse(run(sb, 'JSON.stringify([doc.pianta.infissi[0].x, doc.pianta.quote[0].val])'));
+  run(sb, `im=doc.pianta.walls.findIndex(w=>w.x1===840&&w.x2===840); Pianta._modifica(doc, Pianta._sposta(im, 99999));`);    // non esce dalla stanza
+  const fine = loc9(sb);
+  return { ok: l[0][1] === 3.5 && l[1][1] === 2 && l[0][2] === 4 && f[0] === 840 && f[1] === 3.5 && fine.length === 2 && fine[1][0] === 'Camera' && near(fine[0][1] + fine[1][1], 5.5) && fine[1][1] > 0, l, f, fine };
+});
+prova9('Spostare un muro nello schizzo: le misure scritte restano', sb => {
+  pianta9(sb, RETT, [{ o:'H', c:0, a:0, b:480, val:5 }, { o:'V', c:0, a:0, b:480, val:6 }]);
+  run(sb, `var im=doc.pianta.walls.findIndex(w=>w.x1===480&&w.x2===480); Pianta._modifica(doc, Pianta._sposta(im, 720));`);
+  const l = loc9(sb), q = JSON.parse(run(sb, 'JSON.stringify(doc.pianta.quote[0])'));
+  return { ok: l[0][1] === 5 && l[0][2] === 6 && q.b === 720 && q.val === 5, l, q };
+});
+prova9('Muro obliquo: area e perimetro giusti, anche in scala', sb => {
+  pianta9(sb, RETT, [{ o:'H', c:0, a:0, b:480, val:5 }, { o:'V', c:0, a:0, b:480, val:6 }]);
+  run(sb, `Pianta._modifica(doc, Pianta._taglio({x:384,y:0},{x:480,y:80}));`);     // 1/5 di 5 m = 1 m; 7 quadretti su 40 di 6 m = 1,05 m
+  const dati = () => JSON.parse(run(sb, 'JSON.stringify([doc.pianta.tagli.length, locSup(doc.locali[0]).pavimento, locSup(doc.locali[0]).perimetro, doc.pianta.anteprima.muri.length])'));
+  const p = dati(); run(sb, 'Pianta.scala(doc)'); const s = dati();
+  const T = JSON.parse(run(sb, 'JSON.stringify(doc.pianta.tagli[0])')), a = Math.abs(T.dx) / 240, b = Math.abs(T.dy) / 240;
+  const area = 30 - a * b / 2, per = 22 - a - b + Math.hypot(a, b);
+  return { ok: p[0] === 1 && Math.abs(a - 1) < .01 && [p, s].every(v => Math.abs(v[1] - area) < .02 && Math.abs(v[2] - per) < .02) && s[3] === 5, p, s, a, b };
+});
+prova9('Verso delle porte: quattro posizioni, tutte sul vano', sb => {
+  const r = JSON.parse(run(sb, `JSON.stringify([0,1,2,3].map(v=>{const g=anta('H',{x:0,y:0},{x:10,y:0},v); return [g.e.x,g.l.x,g.l.y,g.orario];}))`));
+  return { ok: JSON.stringify(r) === '[[0,0,10,true],[10,10,10,false],[0,0,-10,false],[10,10,-10,true]]', r };
+});
+
 console.log('\n' + (fail === 0 ? `🟢 TUTTO VERDE — ${pass} test superati` : `🔴 ${fail} test FALLITI (${pass} superati)`));
 process.exit(fail === 0 ? 0 : 1);

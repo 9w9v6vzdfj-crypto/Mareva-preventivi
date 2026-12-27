@@ -64,6 +64,11 @@ una tastiera propria e chiede solo i lati che non si ricavano dagli altri
 faccia a faccia: tra le mezzerie dei muri c'è lo spessore dei tramezzi
 (`pianta.spess`, 10 cm nei disegni nuovi, da ⋯ Altro).
 
+Tenendo premuto un **muro** lo si sposta di lato (nello schizzo le misure scritte
+restano, in scala si aggiornano). Una riga che taglia un angolo diventa un **muro
+obliquo** (`pianta.tagli`: angolo + quanto taglia sui due muri; la griglia resta
+ortogonale). Porte: verso di apertura (`anta`) e distanza scritta dagli spigoli.
+
 La pianta si può aggiungere dopo (le stanze si collegano ai locali già
 scritti) o togliere (i locali restano). "Usa come modello" riparte da un
 preventivo esistente con un cliente nuovo. I preventivi della versione
