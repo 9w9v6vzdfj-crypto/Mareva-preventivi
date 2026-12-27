@@ -681,3 +681,16 @@ select.wz-mini{width:auto;text-align:left}
 .pz-verso{align-self:end;height:43px;display:flex;align-items:center;justify-content:center;gap:4px;border:1.5px solid var(--accent);border-radius:9px;background:none;color:var(--accent);font:600 13px/1 var(--f-body);cursor:pointer;padding:0 6px}
 .pz-verso svg{width:36px;height:36px;fill:none;stroke:currentColor;stroke-linecap:round}
 .pz-pop .pz-pt{white-space:nowrap}
+
+/* foto dei locali */
+.wz-foto{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.wz-foto button,.wz-foto .piu{aspect-ratio:1;border:1.5px solid var(--border);border-radius:10px;overflow:hidden;background:var(--bg);padding:0;display:flex;align-items:center;justify-content:center;cursor:pointer;position:relative}
+.wz-foto img{width:100%;height:100%;object-fit:cover;display:block}
+.wz-foto .piu{border:1.5px dashed var(--accent);color:var(--accent);font-size:14px;font-weight:600;background:none}
+.wz-foto .piu input{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer;font-size:0}
+.wz-foto .manca::after{content:"Su un altro telefono";font-size:11px;line-height:1.25;color:var(--sub);padding:4px}
+.foto-vista{position:fixed;inset:0;z-index:320;background:rgba(10,14,20,.94);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:calc(16px + env(safe-area-inset-top)) 16px calc(16px + env(safe-area-inset-bottom))}
+.foto-vista img{max-width:100%;min-height:0;flex:0 1 auto;object-fit:contain;border-radius:8px}
+.foto-vista p{color:#fff;font-size:15px}
+.foto-vista div{display:flex;gap:12px;flex:none}
+.foto-vista button{min-height:46px;padding:0 22px;border-radius:11px;border:1.5px solid rgba(255,255,255,.4);background:none;color:#fff;font:600 15px/1 inherit;font-family:inherit;cursor:pointer}

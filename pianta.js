@@ -91,7 +91,7 @@ const Pianta=(function(){
   const ASSI={L:{o:'H', a:'xa', b:'xb', c:['ya','yb']}, W:{o:'V', a:'ya', b:'yb', c:['xa','xb']}};
   function spanStanze(){ const m=new Map(); if(grid) regions.forEach(r=>{ if(r.data) m.set(r.data.locId, latiDi(r)); }); return m; }
   // Lavori scritti dentro un locale (per unire due stanze, e tornare indietro).
-  const lavoriDi=l=>JSON.stringify({lav:l.lav, corpo:l.corpo, prezzi:l.prezzi, imp:l.imp, inf:l.inf, man:l.man, note:l.note});
+  const lavoriDi=l=>JSON.stringify({lav:l.lav, corpo:l.corpo, prezzi:l.prezzi, imp:l.imp, inf:l.inf, man:l.man, foto:l.foto||[], note:l.note});
   // Tolto il muro tra due stanze: i lavori della seconda passano a quella che resta.
   function unisci(h, l){
     l=JSON.parse(JSON.stringify(l));
@@ -103,6 +103,7 @@ const Pianta=(function(){
       if(y.on){ y.p=(y.p||0)+(x.p||0); y.nota=[y.nota,x.nota].filter(Boolean).join(' · '); } else h.imp[k]=x;
     });
     h.inf=h.inf.concat(l.inf||[]); h.man=h.man.concat(l.man||[]);
+    h.foto=(h.foto||[]).concat(l.foto||[]);
     h.note=[h.note,l.note].filter(x=>String(x||'').trim()).join(' · ');
   }
   // Una stanza che si richiude dov'era ritrova il suo locale.
@@ -143,7 +144,7 @@ const Pianta=(function(){
       roomsData.push(d); r.data=vista(d); usati.add(l.id);
     });
     roomsData=roomsData.filter(d=>usati.has(d.locId) && regions.some(r=>r.data && r.data.ref===d));
-    docRef.locali=docRef.locali.filter(l=>usati.has(l.id) || !l.daPianta || locMisurato(l) || locRighe(l,docRef.prezzi).length || String(l.note||'').trim());
+    docRef.locali=docRef.locali.filter(l=>usati.has(l.id) || !l.daPianta || locMisurato(l) || locRighe(l,docRef.prezzi).length || (l.foto||[]).length || String(l.note||'').trim());
     docRef.locali.forEach(l=>{ l.inPianta=usati.has(l.id); if(!l.inPianta) delete l.forma; });
     impostaForma();
     // ordine dei locali = ordine delle stanze sulla pianta (dall'alto a sinistra)

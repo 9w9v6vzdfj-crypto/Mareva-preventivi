@@ -78,7 +78,7 @@ const prIn=v=> v>0 ? String(Math.round(v*100)/100).replace('.',',') : '';
 
 /* ── modello ── */
 function impVuoti(){ return {el:{on:false,p:0,nota:''}, id:{on:false,p:0,nota:''}}; }
-function nuovoLocale(id, nome){ return {id, nome:nome||'', L:0, W:0, H:H_BASE, lav:{}, corpo:{}, prezzi:{}, imp:impVuoti(), inf:[], man:[], note:''}; }
+function nuovoLocale(id, nome){ return {id, nome:nome||'', L:0, W:0, H:H_BASE, lav:{}, corpo:{}, prezzi:{}, imp:impVuoti(), inf:[], man:[], foto:[], note:''}; }
 function nuovoInfisso(tipo){ const d=TIPI_INF[tipo]||TIPI_INF.finestra; return {tipo:TIPI_INF[tipo]?tipo:'finestra', lung:d.lung, alt:d.alt, ante:d.ante, apr:'battente', prezzo:d.prezzo}; }
 // Prezzi proposti: quelli base, sostituiti da quelli del listino dell'impresa.
 function prezziListino(){
@@ -142,8 +142,10 @@ function normalizzaDoc(d){
     IMPIANTI.forEach(k=>{ n.imp[k.id]=Object.assign({on:false,p:0,nota:''}, n.imp[k.id]||{}); });
     n.inf=(Array.isArray(n.inf)?n.inf:[]).map(x=>Object.assign(nuovoInfisso(x&&x.tipo), x||{}));
     n.man=(Array.isArray(n.man)?n.man:[]).map(x=>Object.assign({nome:'',q:0,u:'m²',p:0}, x||{}));
+    n.foto=(Array.isArray(n.foto)?n.foto:[]).filter(Foto.valido);
     return n;
   });
+  d.fotoPdf=d.fotoPdf===true;
   if(!Number.isFinite(d.sconto)) d.sconto=prNum(d.sconto);
   if(!Number.isFinite(d.iva)) d.iva=22;
   d.validita=parseInt(d.validita,10)||30;
@@ -407,7 +409,7 @@ function buildPdfPrev(d){
     <div style="border-top:1px solid #111827;padding-top:4px;text-align:center;color:#6B7280;font-size:10.5px">Firma cliente per accettazione</div>
     <div style="border-top:1px solid #111827;padding-top:4px;text-align:center;color:#6B7280;font-size:10.5px">Firma impresa</div>
   </div>
-  </div>`;
+  </div>${Foto.pdf(d)}`;
 }
 
 /* ══════════ EDITOR ══════════
@@ -601,6 +603,7 @@ function wzSchermata(){
       <div class="r"><span>IVA</span><span id="wzIvaVal">${prEur(T.iva)}</span></div>
       <div class="r"><label for="wzVal">Validità</label><select class="wz-mini" id="wzVal" data-doc="validita">${[30,60,90].map(v=>`<option value="${v}"${doc.validita===v?' selected':''}>${v} giorni</option>`).join('')}</select></div>
       <div class="r"><label for="wzStato">Stato</label><select class="wz-mini" id="wzStato" data-doc="stato">${Object.keys(STATI).map(k=>`<option value="${k}"${(doc.stato||'bozza')===k?' selected':''}>${STATI[k]}</option>`).join('')}</select></div>
+      ${Foto.quante(doc)?`<div class="r"><label for="wzFotoPdf">Foto nel PDF (${Foto.quante(doc)})</label><select class="wz-mini" id="wzFotoPdf" data-doc="fotoPdf"><option value="0">No</option><option value="1"${doc.fotoPdf?' selected':''}>Sì, in fondo</option></select></div>`:''}
       <div class="r big"><span>Totale</span><span id="wzTotVal">${prEur(T.tot)}</span></div>
     </div>
     <div class="wz-field"><label class="wz-lbl" for="wzPag">Pagamento <span style="text-transform:none;letter-spacing:0;font-weight:500">· facoltativo, va nel PDF</span></label>
@@ -676,7 +679,8 @@ function wzModello(id){
   const p=preventivi.find(x=>String(x.id)===String(id)); if(!p || p.v!==2) return false;
   const ora=new Date();
   doc=normalizzaDoc(JSON.parse(JSON.stringify(p)));
-  Object.assign(doc, {id:Date.now(), numero:nextNum(), data:ora.toLocaleDateString('it-IT'), dataISO:ora.toISOString(), stato:'bozza', mod:Date.now(), totale:0}); delete doc.inviatoIl;
+  Object.assign(doc, {id:Date.now(), numero:nextNum(), data:ora.toLocaleDateString('it-IT'), dataISO:ora.toISOString(), stato:'bozza', mod:Date.now(), totale:0, fotoPdf:false}); delete doc.inviatoIl;
+  doc.locali.forEach(l=>{ l.foto=[]; });      // le foto sono dell'altro cantiere
   doc.cliente={nome:'', tel:'', email:'', indirizzo:''};
   wzSel=null; wzStep=1; wzRender();
   setTimeout(wzApriCliente, 0);
@@ -808,6 +812,7 @@ function wzChange(e){
   if(d.gen!==undefined && d.k==='u'){ const x=doc.cantiere[+d.gen]; if(x){ x.u=t.value; wzSalva(); wzRender(); } return; }
   if(d.doc==='iva'){ doc.iva=parseFloat(t.value)||0; wzAggTotali(); wzSalva(); }
   else if(d.doc==='validita'){ doc.validita=parseInt(t.value,10)||30; wzSalva(); }
+  else if(d.doc==='fotoPdf'){ doc.fotoPdf= t.value==='1'; wzSalva(); }
   else if(d.doc==='stato'){ doc.stato=t.value; if(t.value==='inviato') doc.inviatoIl=Date.now(); wzSalvaOra(); wzRender(); }
 }
 
@@ -943,9 +948,11 @@ function wzDisegnaLavori(){
 
     <div class="wz-sec">Note del locale <small>vanno nel PDF</small></div>
     <textarea class="wz-input wz-note" data-note rows="2" placeholder="Es. pareti con umidità, piastrelle scelte dal cliente…">${esc(l.note||'')}</textarea>
+    <div id="wzFoto">${Foto.scheda(l)}</div>
 
     <div class="wz-sh-foot"><span></span><b id="lavTot">Totale locale ${prEur(locTot(l,doc.prezzi))}</b></div>
     <button type="button" class="wz-primary wz-full" data-sh="close">Fatto</button>`;
+  if((l.foto||[]).length) Foto.riempi(wzEl('wzFoto'));
 }
 function wzAggLavori(){
   const l=wzLoc(); if(!l) return;
@@ -1045,6 +1052,7 @@ function wzSheetInput(e){
 function wzSheetChange(e){
   const l=wzLoc(); if(!l || wzStep!==2) return;
   const t=e.target, d=t.dataset;
+  if(d.fotonuova!==undefined){ Foto.aggiungi(t); return; }
   if(d.smis){
     if(t.value.trim()){ t.value=prIn(misNum(d.smis==='H' ? t.value : misConferma(t.value))); wzSheetInput(e); }
     const errore=wzControllaPianta(l, l.L, l.W);
@@ -1091,6 +1099,7 @@ function wzSheetClick(e){
     wzToast(msg || (locMisurato(l) ? (restano?`Misure salvate · ${restano} da misurare`:'Tutti i locali sono misurati') : 'Mancano lunghezza e larghezza'));
     return;
   }
+  if(act==='vedi-foto'){ Foto.apri(a.dataset.f); return; }
   if(act==='add-inf'){ l.inf.push(nuovoInfisso('finestra')); wzSalva(); wzDisegnaLavori(); return; }
   if(act==='del-inf'){ l.inf.splice(+a.dataset.i,1); wzSalva(); wzDisegnaLavori(); return; }
   if(act==='add-man'){

@@ -69,6 +69,11 @@ restano, in scala si aggiornano). Una riga che taglia un angolo diventa un **mur
 obliquo** (`pianta.tagli`: angolo + quanto taglia sui due muri; la griglia resta
 ortogonale). Porte: verso di apertura (`anta`) e distanza scritta dagli spigoli.
 
+**Foto dei locali** (`foto.js`): nella scheda del locale; ridotte a 1280 px e tenute
+in IndexedDB (`mv_foto`) solo sul dispositivo, fuori da cloud e backup. Nel
+preventivo restano i codici (`l.foto`); nel PDF vanno in fondo solo se scelto
+(`doc.fotoPdf`).
+
 La pianta si può aggiungere dopo (le stanze si collegano ai locali già
 scritti) o togliere (i locali restano). "Usa come modello" riparte da un
 preventivo esistente con un cliente nuovo. I preventivi della versione
