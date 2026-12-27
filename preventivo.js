@@ -506,6 +506,7 @@ function wzSchermata(){
     <h2 class="wz-h2">La pianta</h2>
     <p class="wz-lead">${svg?(daMis?`Tocca le stanze in arancione per nome e misure (${daMis} senza misure: se non le metti, i loro lavori vanno a corpo).`:`Tutte le stanze hanno le misure${doc.pianta&&doc.pianta.inScala?' · pianta in scala':''}.`):'Disegna col dito: ogni stanza chiusa diventa un locale del preventivo.'}</p>
     ${svg?`<div class="wz-plan">${svg}</div>`:`<button type="button" class="wz-plan wz-plan-vuota" data-a="disegna">${icoPianta()}<span>Foglio bianco: tocca per disegnare</span></button>`}
+    ${svg&&daMis?'<button type="button" class="wz-primary wz-full" data-a="giro">Misura le stanze, un muro alla volta</button>':''}
     <button type="button" class="${svg?'wz-ghost wz-full':'wz-primary wz-full'}" data-a="disegna">${svg?'✏️ Modifica la pianta':'Disegna la pianta'}</button>
     <div class="wz-rows">${doc.locali.map(l=>{ const s=locSup(l); return `
       <div class="wz-editrow"><button type="button" class="wz-row" data-room="${l.id}">
@@ -661,7 +662,7 @@ function wzInizia(via){
   doc.via=via; wzVai(1);
   if(via==='disegno' && !haPianta(doc)) wzDisegna();
 }
-function wzDisegna(){
+function wzDisegna(conGiro){
   if(typeof Pianta==='undefined') return;
   const t=wzEl('wzToast'); if(t) t.style.display='none';
   Pianta.apri(doc, { cambio:()=>wzSalva(), fine:()=>{
@@ -669,7 +670,7 @@ function wzDisegna(){
     const pronta=doc.locali.length && doc.locali.every(l=>String(l.nome||'').trim() && locMisurato(l));
     if(pronta && wzStep<2){ wzVai(2); wzToast('Pianta completa: ora scegli i lavori'); }
     else wzRender();
-  } });
+  } }, conGiro);
 }
 // "Usa come modello": stessi locali, lavori e prezzi; cliente nuovo da scrivere.
 function wzModello(id){
@@ -731,6 +732,7 @@ function wzClick(e){
   if(act==='manuale') wzInizia('manuale');
   else if(act==='disegno') wzInizia('disegno');
   else if(act==='disegna') wzDisegna();
+  else if(act==='giro') wzDisegna(true);
   else if(act==='torna-pianta') wzVai(1);
   else if(act==='sistema'){ wzVai(2); if(a.dataset.id) wzApriScheda(+a.dataset.id); else { const g=document.querySelector('[data-gen]'); if(g && g.scrollIntoView) g.scrollIntoView({block:'center'}); } }
   else if(act==='nel-listino'){

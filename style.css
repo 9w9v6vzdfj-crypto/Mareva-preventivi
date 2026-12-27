@@ -604,7 +604,7 @@ select.wz-mini{width:auto;text-align:left}
 .pz-btn.pz-del{color:var(--danger);border-color:var(--danger);margin-right:auto}
 
 @media (prefers-reduced-motion: reduce){ *{transition:none!important;animation:none!important} }
-#piantaOv .pz-titolo{box-shadow:none;background:none;border:none;color:var(--muted);font-weight:600}
+#piantaOv .pz-giro{background:var(--accent);color:var(--on-accent);border-color:transparent;cursor:pointer}
 #piantaOv .pz-back{cursor:pointer;color:var(--accent)}
 /* ── flusso a 3 passi ── */
 .wz-back{flex:0 0 auto;padding:12px 10px;border-radius:12px;border:1px solid var(--border);background:var(--white);color:var(--text);font-size:13.5px;font-weight:600;cursor:pointer;white-space:nowrap}
@@ -662,3 +662,18 @@ select.wz-mini{width:auto;text-align:left}
 .wz-chip.mia{border-color:var(--accent);color:var(--accent);text-align:left}
 .wz-field .wz-chips:not(:empty){margin-top:8px}
 .wz-ctrl{display:flex;flex-direction:column;gap:7px}
+
+/* misura di un muro: finestra in basso, il disegno resta visibile e si può toccare */
+#piantaOv .pz-quota{background:none;pointer-events:none;align-items:flex-end;padding-bottom:0}
+#piantaOv .pz-quota .pz-card{pointer-events:auto;gap:8px;padding-top:12px;border-radius:18px 18px 0 0;box-shadow:0 -6px 28px rgba(0,0,0,.18);padding-bottom:calc(12px + env(safe-area-inset-bottom, 0px))}
+.pz-passo{flex:1;font-size:13px;color:var(--muted);text-align:left}
+.pz-qv{display:flex;align-items:baseline;gap:8px;border-bottom:2px solid var(--accent);padding:0 4px}
+.pz-qv input{flex:1;min-width:0;border:none;background:none;color:var(--text);font:700 32px/1.25 var(--f-display);font-variant-numeric:tabular-nums;padding:0;outline:none!important}
+.pz-qv input::placeholder{color:var(--muted);opacity:.45}
+.pz-qv span{font:600 18px/1 var(--f-display);color:var(--muted)}
+.pz-tasti{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.pz-tasti button{height:46px;border:1px solid var(--line);border-radius:11px;background:var(--bg);color:var(--text);font:600 21px/1 var(--f-display);cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+.pz-tasti button:active{background:var(--accent);color:var(--on-accent)}
+.pz-quota .pz-actions .pz-btn{padding:14px 16px;font-size:15px}
+.pz-quota .pz-actions .pz-primary{flex:1}
+.pz-quota #qInfo.pz-err{color:var(--danger)}

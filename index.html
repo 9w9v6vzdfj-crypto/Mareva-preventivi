@@ -11,7 +11,7 @@
 <meta name="apple-mobile-web-app-title" content="Facile Preventivo">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon-192.png">
-<link rel="stylesheet" href="style.css?v=50">
+<link rel="stylesheet" href="style.css?v=51">
 </head>
 <body>
 <!-- ═══ SCHERMATA DI ACCESSO (cancello: l'app sta sotto, coperta finché non entri) ═══ -->
@@ -231,7 +231,7 @@
 
 <header class="pz-top pz-top2d">
   <button class="pz-brand pz-back" id="btnFine" type="button">✓ Fine</button>
-  <div class="pz-brand pz-titolo">Pianta</div>
+  <button class="pz-brand pz-giro" id="btnGiro" type="button" hidden>Misura le stanze</button>
 </header>
 
 <div id="v3d" hidden>
@@ -249,6 +249,7 @@
   <button class="pz-mi" id="miFit" type="button">Centra il disegno</button>
   <button class="pz-mi" id="miScala" type="button">Metti in scala ora</button>
   <button class="pz-mi" id="miLaser" type="button">Misure col laser (Bluetooth)</button>
+  <button class="pz-mi" id="miSpess" type="button">Muri interni: 10 cm</button>
   <button class="pz-mi" id="miAperture" type="button">Vani porta: dividono i locali ✓</button>
   <button class="pz-mi" id="miHelp" type="button">Come si usa</button>
   <button class="pz-mi pz-warn" id="miClear" type="button">Cancella tutto</button>
@@ -312,21 +313,35 @@
   </form>
 </div>
 
-<div class="pz-modal" id="quotaModal" hidden>
+<div class="pz-modal pz-quota" id="quotaModal" hidden>
   <form class="pz-card" id="quotaForm" role="dialog" aria-modal="true" aria-labelledby="qTitle" novalidate>
     <div class="pz-card-head">
-      <h2 id="qTitle">Misura del muro</h2>
+      <h2 id="qTitle">Misura del muro</h2><span class="pz-passo" id="qPasso"></span>
       <button type="button" class="pz-x" id="qClose" aria-label="Chiudi">×</button>
     </div>
     <div class="pz-chips" id="qTratto" hidden><button type="button" class="pz-chip on" data-t="pezzo">Solo questo pezzo</button><button type="button" class="pz-chip" data-t="tutto">Tutto il muro</button></div>
-    <label class="pz-f"><span>Lunghezza m</span><input id="qVal" inputmode="decimal" autocomplete="off" placeholder="3,40"></label>
+    <label class="pz-qv"><input id="qVal" inputmode="none" autocomplete="off" placeholder="3,40" aria-label="Misura in metri"><span>m</span></label>
     <p class="pz-scalanote" id="qInfo">—</p>
     <div class="pz-chips" id="qConf" hidden></div>
+    <div class="pz-tasti" id="qTasti">
+      <button type="button" data-k="1">1</button>
+      <button type="button" data-k="2">2</button>
+      <button type="button" data-k="3">3</button>
+      <button type="button" data-k="4">4</button>
+      <button type="button" data-k="5">5</button>
+      <button type="button" data-k="6">6</button>
+      <button type="button" data-k="7">7</button>
+      <button type="button" data-k="8">8</button>
+      <button type="button" data-k="9">9</button>
+      <button type="button" data-k=",">,</button>
+      <button type="button" data-k="0">0</button>
+      <button type="button" data-k="del" aria-label="Cancella una cifra">⌫</button>
+    </div>
     <div class="pz-actions">
       <button type="button" class="pz-btn" id="qAltro" hidden>Porta, finestra…</button>
       <button type="button" class="pz-btn pz-del" id="qDel" hidden>Togli misura</button>
       <button type="button" class="pz-btn" id="qCancel">Annulla</button>
-      <button type="submit" class="pz-btn pz-primary">Salva</button>
+      <button type="submit" class="pz-btn pz-primary" id="qSalva">Salva</button>
     </div>
   </form>
 </div>
@@ -362,6 +377,8 @@
       <li><b>Disegna</b><span>Traccia le pareti col dito. Mentre disegni vedi in blu come le raddrizzo; il pallino indica dove si aggancia.</span></li>
       <li><b>Stanza</b><span>Quando si chiude si colora. Toccala per darle un nome e le misure.</span></li>
       <li><b>Muro</b><span>Tocca un muro per scrivere la sua misura, aggiungere una porta o una finestra, o eliminarlo. Le misure dei muri aiutano la messa in scala e compilano da sole le misure delle stanze rettangolari.</span></li>
+      <li><b>Misura</b><span>"Misura le stanze", in alto, ti porta da un muro all'altro: scrivi e premi Avanti. Chiede solo le misure che servono, e alla fine l'altezza.</span></li>
+      <li><b>Spessore</b><span>Le misure sono da muro a muro. I tramezzi contano 10 cm: si cambia da ⋯ Altro, "Muri interni".</span></li>
       <li><b>2 dita</b><span>Spostano il foglio e fanno lo zoom. Al computer: rotellina e Maiusc + trascina.</span></li>
       <li><b>↶ ↷</b><span>Annulla e Ripeti, sempre in basso: prova senza paura.</span></li>
       <li><b>In scala</b><span>Quando tutte le stanze hanno le misure, la pianta si mette in scala da sola.</span></li>
@@ -400,8 +417,8 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script src="app.js?v=50"></script>
-<script src="preventivo.js?v=50"></script>
-<script src="pianta.js?v=50"></script>
+<script src="app.js?v=51"></script>
+<script src="preventivo.js?v=51"></script>
+<script src="pianta.js?v=51"></script>
 </body>
 </html>
