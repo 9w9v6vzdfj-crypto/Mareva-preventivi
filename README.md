@@ -58,6 +58,12 @@ tornano se si richiudono nello stesso punto (`pianta.perse`). Nelle misure un
 intero da 100 in su è in centimetri (340 → 3,40 m); negli importi il punto è
 delle migliaia (1.500).
 
+**Giro delle misure** ("Misura le stanze"): l'app passa da un muro all'altro con
+una tastiera propria e chiede solo i lati che non si ricavano dagli altri
+(`lungoIlGiro`), poi un'altezza unica per tutti (`doc.H`). Le misure sono da
+faccia a faccia: tra le mezzerie dei muri c'è lo spessore dei tramezzi
+(`pianta.spess`, 10 cm nei disegni nuovi, da ⋯ Altro).
+
 La pianta si può aggiungere dopo (le stanze si collegano ai locali già
 scritti) o togliere (i locali restano). "Usa come modello" riparte da un
 preventivo esistente con un cliente nuovo. I preventivi della versione

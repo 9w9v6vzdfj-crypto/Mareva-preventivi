@@ -618,5 +618,39 @@ prova9('Altezza unica: segue tutti i locali tranne le eccezioni', sb => {
   return { ok: h.join() === '3,2.4,3,3', h };
 });
 
+// ── Giro delle misure e spessore dei muri (v51) ──
+prova9('Giro delle misure: solo quelle che servono, e bastano per i m²', sb => {
+  // soggiorno a L con il bagno nell'angolo
+  const muri = RETT.concat(S9(5,0,5,6), S9(5,6,10,6));
+  pianta9(sb, muri);
+  const giro = () => JSON.parse(run(sb, 'JSON.stringify(Pianta._daMisurare(doc))'));
+  const n0 = giro().length; let passi = 0;
+  // misure vere (spessore 0): x 0-3-5,5 ; y 0-2,5-7
+  const X = { 0: 0, 240: 3, 480: 5.5 }, Y = { 0: 0, 288: 2.5, 480: 7 };
+  for (let g = giro(); g.length && passi < 9; g = giro(), passi++) {
+    const t = g[0], M = t.o === 'H' ? X : Y;
+    run(sb, `doc.pianta.quote.push(${JSON.stringify({ o: t.o, c: t.c, a: t.a, b: t.b, val: M[t.b] - M[t.a] })}); Pianta.compila(doc);`);
+  }
+  const mq = JSON.parse(run(sb, 'JSON.stringify(doc.locali.map(l=>+locSup(l).pavimento.toFixed(2)))'));
+  return { ok: n0 === 4 && passi === 4 && Math.abs(mq[0] - 32.25) < .02 && near(mq[1], 6.25), n0, passi, mq };
+});
+prova9('Spessore dei tramezzi: 3,00 + 2,50 = 5,60 da muro a muro', sb => {
+  const due = [S9(0,0,5,0), S9(5,0,10,0), S9(0,10,10,10), S9(0,0,0,10), S9(10,0,10,10), S9(5,0,5,10)];
+  pianta9(sb, due, [{ o:'H', c:0, a:0, b:240, val:3 }, { o:'H', c:0, a:240, b:480, val:2.5 }, { o:'V', c:0, a:0, b:480, val:4 }]);
+  run(sb, 'doc.pianta.spess=.1; Pianta.compila(doc);');
+  const l = loc9(sb), sotto = JSON.parse(run(sb, 'JSON.stringify([Pianta._totali(),Pianta._dedotte()].flat().filter(q=>q.o==="H"&&q.c===480).map(q=>q.val))'));
+  run(sb, 'Pianta.scala(doc)');
+  const st = JSON.parse(run(sb, 'JSON.stringify(doc.pianta.anteprima.stanze.map(s=>s.w/240))'));
+  return { ok: l[0][1] === 3 && l[1][1] === 2.5 && l[0][2] === 4 && sotto.length > 0 && Math.max(...sotto) === 5.6 && near(st[0], 3.1) && near(st[1], 2.6), l, sotto, st };
+});
+prova9('Spessore: stanza a L, area interna esatta prima e dopo la scala', sb => {
+  pianta9(sb, RETT.concat(S9(5,0,5,6), S9(5,6,10,6)), [{ o:'H', c:480, a:0, b:480, val:5.6 }, { o:'H', c:0, a:240, b:480, val:2.5 }, { o:'V', c:0, a:0, b:480, val:7 }, { o:'V', c:480, a:0, b:288, val:2.5 }]);
+  run(sb, 'doc.pianta.spess=.1; Pianta.compila(doc);');
+  const pav = () => JSON.parse(run(sb, 'JSON.stringify(doc.locali.map(l=>+locSup(l).pavimento.toFixed(2)))'));
+  const prima = pav(); run(sb, 'Pianta.scala(doc)'); const dopo = pav();
+  // 5,6×7 − (2,5+0,1)×(2,5+0,1) = 32,44
+  return { ok: [prima, dopo].every(v => Math.abs(v[0] - 32.44) < .03 && near(v[1], 6.25)), prima, dopo };
+});
+
 console.log('\n' + (fail === 0 ? `🟢 TUTTO VERDE — ${pass} test superati` : `🔴 ${fail} test FALLITI (${pass} superati)`));
 process.exit(fail === 0 ? 0 : 1);

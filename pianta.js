@@ -30,6 +30,8 @@ const Pianta=(function(){
   let quote=[];                     // misure dei muri: {o:'H'|'V', c, a, b, val} (c = y o x del muro, a..b il tratto, val in metri)
   let infissi=[];                   // porte e finestre: {x,y,o,tipo,w,h,sill} (x,y sul muro; w,h,sill in metri)
   let troppoGrande=false;           // disegno troppo esteso per cercare i locali
+  let spess=0;                      // spessore dei muri interni (m): le misure sono da muro a muro
+  let giro=null;                    // giro delle misure in corso: {saltati, loc, alt}
   let spans=null;                   // locId → lati della stanza prima della modifica in corso
   let perse=[];                     // stanze aperte o unite: se si richiudono, tornano con nome e lavori
   let avvisi=[];                    // misure che non tornano dopo la messa in scala
@@ -67,6 +69,8 @@ const Pianta=(function(){
     quote=(Array.isArray(p.quote)?p.quote:[]).filter(q=>q && (q.o==='H'||q.o==='V') && [q.c,q.a,q.b,q.val].every(Number.isFinite)).map(q=>Object.assign({}, q));
     infissi.forEach(f=>{ if(!f.id) f.id=nuovoIdInf(); });
     perse=(Array.isArray(p.perse)?p.perse:[]).filter(x=>x && x.anchor && x.loc); spans=null;
+    // i disegni nati prima dello spessore restano com'erano (0)
+    spess= Number.isFinite(p.spess) ? p.spess : (walls.length ? 0 : .10); giro=null;
     inScala=!!p.inScala; chiudiAperture= p.chiudiAperture!==false;
     view=(p.view && [p.view.s,p.view.tx,p.view.ty].every(Number.isFinite)) ? Object.assign({},p.view) : {s:1,tx:0,ty:0};
     avvisi=[]; hist=[]; fut=[];
@@ -172,8 +176,8 @@ const Pianta=(function(){
     regions.forEach(r=>{
       const l=r.data && locDi(r.data.locId); if(!l || l.auto) return;
       dq=dq||distanzeNote(true);
-      const s=latiDi(r), vL=dq.x(s.xa,s.xb), vW=dq.y(s.ya,s.yb);
-      l.auto={L:l.L>0 && vL!=null && Math.abs(vL-l.L)<.011, W:l.W>0 && vW!=null && Math.abs(vW-l.W)<.011};
+      const s=latiDi(r), vL=dq.x(s.xa,s.xb), vW=dq.y(s.ya,s.yb), t=spess;
+      l.auto={L:l.L>0 && vL!=null && Math.abs(vL-t-l.L)<.011, W:l.W>0 && vW!=null && Math.abs(vW-t-l.W)<.011};
       fatto=true;
     });
     if(fatto) ricalcola();
@@ -189,7 +193,7 @@ const Pianta=(function(){
         const A=ASSI[d], a=v[A.a], b=v[A.b];
         if(!(l[d]>0) || (n && n[A.a]===a && n[A.b]===b)) return;
         if(!(l.auto||{})[d] && !quoteValide().some(q=>q.o===A.o && q.a===a && q.b===b)){
-          const q=A.c.map(k=>({o:A.o, c:v[k], a, b, val:l[d]})).find(quotaValida);
+          const q=A.c.map(k=>({o:A.o, c:v[k], a, b, n:2, val:l[d]})).find(quotaValida);
           if(q) quote.push(q);
         }
         if(n){ l[d]=0; if(l.auto) l.auto[d]=false; }
@@ -227,7 +231,7 @@ const Pianta=(function(){
     clearTimeout(saveT);
     if(!docRef) return;
     collegaLocali();
-    docRef.pianta={walls, rooms:roomsData, infissi, quote, perse, inScala, chiudiAperture, view, anteprima:anteprima()};
+    docRef.pianta={walls, rooms:roomsData, infissi, quote, perse, spess, inScala, chiudiAperture, view, anteprima:anteprima()};
     if(alChiudere && alChiudere.cambio) alChiudere.cambio();
   }
   // Disegno "da stampa": muri, stanze come rettangoli (righe di quadretti unite), infissi.
@@ -254,7 +258,7 @@ const Pianta=(function(){
   }
 
   /* ── annulla ── */
-  const stato=()=>JSON.stringify({walls, roomsData, inScala, infissi, quote, perse, chiudiAperture, locs: docRef ? docRef.locali : []});
+  const stato=()=>JSON.stringify({walls, roomsData, inScala, infissi, quote, perse, spess, chiudiAperture, locs: docRef ? docRef.locali : []});
   function bottoniStoria(){ $('btnUndo').disabled=!hist.length; $('btnRedo').disabled=!fut.length; }
   function snapshot(){
     hist.push(stato());
@@ -265,7 +269,7 @@ const Pianta=(function(){
     const s=JSON.parse(str), scalaCambia= !!s.inScala!==inScala;
     chiudiNomi();
     walls=s.walls; roomsData=s.roomsData; inScala=!!s.inScala; infissi=s.infissi||[]; quote=s.quote||[]; avvisi=[];
-    perse=s.perse||[]; spans=null; chiudiAperture=s.chiudiAperture!==false; etichettaAperture();
+    perse=s.perse||[]; spans=null; spess=s.spess||0; chiudiAperture=s.chiudiAperture!==false; etichettaAperture();
     if(docRef) docRef.locali=s.locs||[];
     chiudiPop(); bottoniStoria(); aggiorna();
     if(scalaCambia && walls.length) inquadra(false);
@@ -658,7 +662,9 @@ const Pianta=(function(){
       if(cr[c-1]!==id) bordo+=rh[y]; if(cr[c+1]!==id) bordo+=rh[y];
       if(cr[c-cols]!==id) bordo+=cw[x]; if(cr[c+cols]!==id) bordo+=cw[x];
     }
-    r._forma= w>0 && h>0 ? {a:+(area/(w*h)).toFixed(4), p:+(bordo/(2*(w+h))).toFixed(4)} : {a:1,p:1};
+    // dalle mezzerie alle facce interne dei muri (contorno spostato di mezzo spessore)
+    const t=spess/2; area+=4*t*t-t*bordo; bordo-=8*t; w-=2*t; h-=2*t;
+    r._forma= w>0 && h>0 && area>0 && bordo>0 ? {a:+(area/(w*h)).toFixed(4), p:+(bordo/(2*(w+h))).toFixed(4)} : {a:1,p:1};
     return r._forma;
   }
   function calcola(d, r){
@@ -758,7 +764,7 @@ const Pianta=(function(){
   // una misura vale finché il suo tratto è ancora coperto da muri
   function quotaValida(q){
     let cop=0;
-    for(const w of walls){
+    for(const w of walls.concat(virtuali)){          // anche attraverso un vano aperto
       if(q.o==='H' ? (w.y1!==w.y2 || w.y1!==q.c) : (w.x1!==w.x2 || w.x1!==q.c)) continue;
       const a= q.o==='H'?w.x1:w.y1, b= q.o==='H'?w.x2:w.y2;
       cop+=Math.max(0, Math.min(b,q.b)-Math.max(a,q.a));
@@ -766,6 +772,18 @@ const Pianta=(function(){
     return cop>=q.b-q.a-1e-6;
   }
   const quoteValide=()=>quote.filter(quotaValida);
+  /* ── SPESSORE DEI MURI ──
+     Le linee del disegno sono la mezzeria dei muri; le misure si prendono da
+     faccia a faccia. Tra le mezzerie c'è quindi mezzo spessore in più per ogni
+     capo dove arriva un altro muro (non sulle spallette, che finiscono lì).
+     Così 3,00 + 2,50 con un tramezzo da 10 cm fanno 5,60. */
+  function capiMuro(o, c, a, b){
+    const lista=walls.concat(angoli, virtuali);
+    const uno=v=>lista.some(w=>(w.y1===w.y2)!==(o==='H') && contiene(w, o==='H'?{x:v,y:c}:{x:c,y:v})) ? 1 : 0;
+    return uno(a)+uno(b);
+  }
+  const inPiu=(o,c,a,b)=> spess ? spess/2*capiMuro(o,c,a,b) : 0;
+  const inPiuQ=q=> Number.isFinite(q.n) ? spess/2*q.n : inPiu(q.o,q.c,q.a,q.b);
   const quotaDi=w=> w.y1===w.y2 ? quote.find(q=>q.o==='H' && q.c===w.y1 && q.a===w.x1 && q.b===w.x2)
                                  : quote.find(q=>q.o==='V' && q.c===w.x1 && q.a===w.y1 && q.b===w.y2);
   // stanza rettangolare con un lato misurato per intero: lunghezza/larghezza si compilano da sole
@@ -797,7 +815,8 @@ const Pianta=(function(){
       if(quotaDi(w)) continue;
       const hor=w.y1===w.y2, a=hor?w.x1:w.y1, b=hor?w.x2:w.y2;
       if(qv.some(q=>q.o===(hor?'H':'V') && q.c===(hor?w.y1:w.x1) && q.a<=a && q.b>=b && (q.a===a && q.b===b))) continue;
-      const v= hor ? dn.x(a,b) : dn.y(a,b);
+      let v= hor ? dn.x(a,b) : dn.y(a,b);
+      if(v!=null) v-=inPiu(hor?'H':'V', hor?w.y1:w.x1, a, b);
       if(v!=null && v>0.005) dedotte.push({o:hor?'H':'V', c:hor?w.y1:w.x1, a, b, val:Math.round(v*100)/100});
     }
     // muri in fila spezzati in più pezzi: se la misura di tutto il tratto è nota
@@ -813,7 +832,7 @@ const Pianta=(function(){
         if(pts.length<3) continue;
         const cand=[];
         for(let i=0;i<pts.length;i++) for(let j=i+2;j<pts.length;j++){
-          const v=d(pts[i],pts[j]); if(v==null || v<=0.005 || noto(o,c,pts[i],pts[j])) continue;
+          let v=d(pts[i],pts[j]); if(v!=null) v-=inPiu(o,c,pts[i],pts[j]); if(v==null || v<=0.005 || noto(o,c,pts[i],pts[j])) continue;
           let ignoto=false; for(let t=i;t<j;t++) if(!noto(o,c,pts[t],pts[t+1])) ignoto=true;
           if(ignoto) cand.push({o, c, a:pts[i], b:pts[j], val:Math.round(v*100)/100});
         }
@@ -852,7 +871,7 @@ const Pianta=(function(){
     const dn=distanzeNote(), fatti=[];
     regions.forEach((r,i)=>{
       const l=r.data && locDi(r.data.locId); if(!l) return;
-      const s=latiDi(r), v={L:dn.x(s.xa,s.xb), W:dn.y(s.ya,s.yb)}, prima=locMisurato(l);
+      const s=latiDi(r), meno=x=>x==null?null:x-spess, v={L:meno(dn.x(s.xa,s.xb)), W:meno(dn.y(s.ya,s.yb))}, prima=locMisurato(l);
       l.auto=l.auto||{};
       ['L','W'].forEach(d=>{
         if(l[d]>0 && !l.auto[d]) return;              // scritta a mano: resta
@@ -863,6 +882,44 @@ const Pianta=(function(){
       if(!(l.H>0)) l.H=docRef.H||2.7;
     });
     return fatti;
+  }
+  /* ── GIRO DELLE MISURE ──
+     I lati di ogni stanza, in senso orario dall'alto; si chiedono solo quelli che
+     non si ricavano dalle misure già scritte (in una stanza rettangolare: due). */
+  function tratti(r){
+    const cols=grid.cols, cr=grid.cellRegion, id=cr[r.cells[0]], righe=new Map();
+    const segna=(o,c,v)=>{ const k=o+c; if(!righe.has(k)) righe.set(k,[]); righe.get(k).push(v); };
+    for(const c of r.cells){
+      const x=c%cols, y=(c/cols)|0;
+      if(cr[c-cols]!==id) segna('H',y,x); if(cr[c+cols]!==id) segna('H',y+1,x);
+      if(cr[c-1]!==id) segna('V',x,y);    if(cr[c+1]!==id) segna('V',x+1,y);
+    }
+    const out=[], s=latiDi(r), mx=(s.xa+s.xb)/2, my=(s.ya+s.yb)/2;
+    righe.forEach((v,k)=>{
+      const o=k[0], hor=o==='H', gc=hor?grid.gy0:grid.gx0, ga=hor?grid.gx0:grid.gy0, c=(+k.slice(1)+gc)*CELL;
+      v=[...new Set(v)].sort((a,b)=>a-b);
+      for(let i=0;i<v.length;){
+        let j=i; while(j+1<v.length && v[j+1]===v[j]+1) j++;
+        const a=(v[i]+ga)*CELL, b=(v[j]+1+ga)*CELL, m=(a+b)/2;
+        const an=Math.atan2((hor?c:m)-my, (hor?m:c)-mx);
+        if(b-a>=2*CELL) out.push({o, c, a, b, r, giro:(an+Math.PI*2.75)%(Math.PI*2)});
+        i=j+1;
+      }
+    });
+    return out.sort((p,q)=>p.giro-q.giro).filter(quotaValida);
+  }
+  // Lati ancora da misurare, nell'ordine in cui si chiedono. Quelli che si
+  // ricaverebbero dai precedenti non ci sono: la lunghezza è il numero di misure che mancano.
+  function lungoIlGiro(){
+    if(!grid || !walls.length) return [];
+    const lv=lineeEVincoli(null, null), out=[];
+    const insiemi=(L, vv)=>{ const par=L.map((_,i)=>i), f=i=>par[i]===i?i:(par[i]=f(par[i])); vv.forEach(c=>{ par[f(c.a)]=f(c.b); });
+      return (a,b)=>{ const i=L.indexOf(a), j=L.indexOf(b); if(i<0||j<0||f(i)===f(j)) return false; par[f(i)]=f(j); return true; }; };
+    const X=insiemi(lv.X,lv.vx), Y=insiemi(lv.Y,lv.vy);
+    const inOrdine=regions.slice().sort((p,q)=> giro ? ((q.data&&q.data.locId)===giro.loc)-((p.data&&p.data.locId)===giro.loc) : 0);
+    const saltato=t=>giro && giro.saltati.has(t.o+t.c+'|'+t.a+'|'+t.b);
+    inOrdine.forEach(r=>tratti(r).forEach(t=>{ if(!saltato(t) && (t.o==='H'?X:Y)(t.a,t.b)) out.push(t); }));
+    return out;
   }
   /* ── COERENZA DELLE MISURE ──
      Le misure (muri e stanze) sono distanze tra le "linee" della pianta. Con
@@ -881,13 +938,13 @@ const Pianta=(function(){
       const {L:rl, W:rw, auto, locId}=r.data;
       const xa=(r.minx+grid.gx0)*CELL, xb=(r.maxx+1+grid.gx0)*CELL, ya=(r.miny+grid.gy0)*CELL, yb=(r.maxy+1+grid.gy0)*CELL;
       const ia=X.indexOf(xa), ib=X.indexOf(xb), ja=Y.indexOf(ya), jb=Y.indexOf(yb);
-      if(ia>=0 && ib>ia && rl>0 && !auto.L) vx.push({a:ia, b:ib, val:rl, loc:locId, d:'L'});
-      if(ja>=0 && jb>ja && rw>0 && !auto.W) vy.push({a:ja, b:jb, val:rw, loc:locId, d:'W'});
+      if(ia>=0 && ib>ia && rl>0 && !auto.L) vx.push({a:ia, b:ib, val:rl+spess, raw:rl, loc:locId, d:'L'});
+      if(ja>=0 && jb>ja && rw>0 && !auto.W) vy.push({a:ja, b:jb, val:rw+spess, raw:rw, loc:locId, d:'W'});
     });
     quoteValide().forEach(q=>{
       if(esclQuota && q.o===esclQuota.o && q.c===esclQuota.c && q.a===esclQuota.a && q.b===esclQuota.b) return;
       const L= q.o==='H'?X:Y, ia=L.indexOf(q.a), ib=L.indexOf(q.b);
-      if(ia>=0 && ib>ia) (q.o==='H'?vx:vy).push({a:ia, b:ib, val:q.val, q});
+      if(ia>=0 && ib>ia) (q.o==='H'?vx:vy).push({a:ia, b:ib, val:q.val+inPiuQ(q), raw:q.val, q});
     });
     return {X, Y, vx, vy};
   }
@@ -917,24 +974,24 @@ const Pianta=(function(){
     return !r || (val>=r.min-TOLL_MISURE && val<=r.max+TOLL_MISURE) ? null : r;
   }
   // Controlla una misura nuova tra le linee a..b (asse 'x' o 'y'); messaggio se non torna.
-  function controllaTratto(asse, a, b, val, esclLoc, esclQuota, cosa){
+  function controllaTratto(asse, a, b, val, esclLoc, esclQuota, cosa, piu){
     const lv=lineeEVincoli(esclLoc, esclQuota), L= asse==='x'?lv.X:lv.Y;
     const ia=L.indexOf(a), ib=L.indexOf(b);
     if(ia<0 || ib<=ia || !(val>0)) return null;
-    const r=fuoriPosto(L.length, altriVincoli(asse==='x'?lv.vx:lv.vy, ia, ib), ia, ib, val);
+    const r=fuoriPosto(L.length, altriVincoli(asse==='x'?lv.vx:lv.vy, ia, ib), ia, ib, val+piu);
     if(!r) return null;
-    const lo=Math.max(TRATTO_MIN, r.min), hi=r.max;
+    const lo=Math.max(TRATTO_MIN, r.min-piu), hi=r.max-piu;
     const campo= Number.isFinite(hi) ? `tra ${f2(lo)} e ${f2(hi)} m` : `almeno ${f2(lo)} m`;
     return `${cosa} ${f2(val)} m non torna con il disegno e le altre misure: qui ci stanno ${campo}. Se è giusta questa, correggi prima le altre.`;
   }
   // Le misure che, tolte, fanno tornare quella nuova: [{val, vincoli}]
-  function conflitti(asse, a, b, val, esclQuota){
+  function conflitti(asse, a, b, val, esclQuota, piu){
     const lv=lineeEVincoli(null, esclQuota), L= asse==='x'?lv.X:lv.Y, ia=L.indexOf(a), ib=L.indexOf(b);
     const vinc=altriVincoli(asse==='x'?lv.vx:lv.vy, ia, ib), out=[], visti=new Set();
     vinc.forEach(c=>{
       const k=c.a+'|'+c.b; if(visti.has(k)) return; visti.add(k);
       const stessi=vinc.filter(x=>x.a===c.a && x.b===c.b);
-      if(!fuoriPosto(L.length, vinc.filter(x=>!stessi.includes(x)), ia, ib, val)) out.push({val:c.val, vincoli:stessi});
+      if(!fuoriPosto(L.length, vinc.filter(x=>!stessi.includes(x)), ia, ib, val+piu)) out.push({val:c.raw, vincoli:stessi});
     });
     return out;
   }
@@ -945,7 +1002,7 @@ const Pianta=(function(){
     let num_=0, den=0;
     [[lv.X,lv.vx],[lv.Y,lv.vy]].forEach(([L,vv])=>vv.forEach(c=>{ const u=L[c.b]-L[c.a]; if(u>0){ num_+=c.val; den+=u; } }));
     if(!den || !(val>0)) return null;
-    const stima=(b-a)*num_/den;
+    const stima=(b-a)*num_/den-spess;
     if(!(stima>0) || (val<=stima*2 && val>=stima/2)) return null;
     return `Nel disegno ${cosa.toLowerCase()} sembra circa ${f2(stima)} m. Confermi ${f2(val)} m?`;
   }
@@ -955,8 +1012,8 @@ const Pianta=(function(){
     if(!r || !grid) return {errore:null, dubbio:null};
     const xa=(r.minx+grid.gx0)*CELL, xb=(r.maxx+1+grid.gx0)*CELL, ya=(r.miny+grid.gy0)*CELL, yb=(r.maxy+1+grid.gy0)*CELL;
     const id=r.data && r.data.locId;
-    const errore=(L>0 && controllaTratto('x', xa, xb, L, id, null, 'La lunghezza'))
-        || (W>0 && controllaTratto('y', ya, yb, W, id, null, 'La larghezza')) || null;
+    const errore=(L>0 && controllaTratto('x', xa, xb, L, id, null, 'La lunghezza', spess))
+        || (W>0 && controllaTratto('y', ya, yb, W, id, null, 'La larghezza', spess)) || null;
     const dubbio= errore ? null : ((L>0 && dubbioProporzione('x', xa, xb, L, id, null, 'La lunghezza'))
         || (W>0 && dubbioProporzione('y', ya, yb, W, id, null, 'La larghezza')) || null);
     return {errore, dubbio};
@@ -986,7 +1043,7 @@ const Pianta=(function(){
     avvisi=[];
     regions.forEach((r,i)=>{
       const d=r.data; if(!misurato(d)) return;
-      const Ld=(r.maxx-r.minx+1)*CELL/PPM, Wd=(r.maxy-r.miny+1)*CELL/PPM;
+      const Ld=(r.maxx-r.minx+1)*CELL/PPM-spess, Wd=(r.maxy-r.miny+1)*CELL/PPM-spess;
       if(Math.abs(Ld-d.L)>.06) avvisi.push(`${nomeLocale(r,i)}: lunghezza ${f2(d.L)} m, nel disegno ${f2(Ld)} m`);
       if(Math.abs(Wd-d.W)>.06) avvisi.push(`${nomeLocale(r,i)}: larghezza ${f2(d.W)} m, nel disegno ${f2(Wd)} m`);
     });
@@ -1219,7 +1276,13 @@ const Pianta=(function(){
     drawer.classList.toggle('open', on); body.hidden=!on; handle.setAttribute('aria-expanded', on?'true':'false');
   }
   handle.addEventListener('click', ()=>apriCassetto(body.hidden));
+  const btnGiro=$('btnGiro');
+  function bottoneGiro(){
+    const n= !giro && regions.length ? lungoIlGiro().length : 0;
+    btnGiro.hidden=!n; btnGiro.textContent=`Misura le stanze · ${n}`;
+  }
   function renderPanel(){
+    btnGiro.hidden=true;
     let tf=0, tw=0, mancanti=0;
     const righe=regions.map((r,i)=>{
       const d=r.data, nome=esc(nomeLocale(r,i));
@@ -1249,6 +1312,7 @@ const Pianta=(function(){
       rowsEl.innerHTML='<p class="pz-empty">Quando una stanza si chiude si colora e compare qui. I metri quadri arrivano quando la tocchi e inserisci le misure.</p>';
       totalsEl.hidden=true; return;
     }
+    bottoneGiro();
     const n=regions.length, nl=`${n} ${n===1?'stanza':'stanze'}`, misurati=n-mancanti;
     $('sumMain').textContent = misurati ? `Pavimenti ${f1(tf)} m²` : nl;
     $('sumSub').textContent = nl + (mancanti
@@ -1366,7 +1430,7 @@ const Pianta=(function(){
     e.stopPropagation(); chiudiPop();
     const on=menu.hidden;
     if(on) menu.style.bottom=(window.innerHeight-drawer.getBoundingClientRect().top+8)+'px';
-    menu.hidden=!on; btnMore.setAttribute('aria-expanded', on?'true':'false'); if(!on) disarmaPulisci();
+    etichettaSpess(); menu.hidden=!on; btnMore.setAttribute('aria-expanded', on?'true':'false'); if(!on) disarmaPulisci();
   });
   document.addEventListener('click', e=>{ if(aperto && !menu.hidden && !e.target.closest('#menu') && !e.target.closest('#btnMore')) chiudiMenu(); });
   $('mi3d').addEventListener('click', ()=>apri3D());
@@ -1378,6 +1442,13 @@ const Pianta=(function(){
   miAperture.addEventListener('click', ()=>{
     snapshot(); chiudiAperture=!chiudiAperture; etichettaAperture(); chiudiMenu(); aggiorna();
     toast(chiudiAperture ? 'I vani porta chiudono i locali' : 'I vani porta restano aperti');
+  });
+  const miSpess=$('miSpess'), SPESSORI=[0,.08,.10,.12,.15,.20];
+  const etichettaSpess=()=>{ miSpess.textContent= spess ? `Muri interni: ${Math.round(spess*100)} cm` : 'Muri interni: senza spessore'; };
+  miSpess.addEventListener('click', e=>{            // ogni tocco passa allo spessore successivo
+    e.stopPropagation(); snapshot();
+    spess=SPESSORI.find(x=>x>spess+.001)||0; aggiorna(); etichettaSpess();
+    if(inScala){ scalaCore(); renderPanel(); requestDraw(); saveSoon(); }
   });
   const miClear=$('miClear'); let clearArm=false;
   function disarmaPulisci(){ clearArm=false; miClear.textContent='Cancella tutto'; }
@@ -1393,7 +1464,7 @@ const Pianta=(function(){
     if(!aperto) return;
     if(e.key==='Escape'){
       if(!pop.hidden) chiudiPop();
-      else if(!quotaModal.hidden) chiudiQuota();
+      else if(!quotaModal.hidden) finisciQuota();
       else if(!infModal.hidden) chiudiInfisso();
       else if(!modal.hidden) chiudiModal();
       else if(!helpModal.hidden) chiudiGuida();
@@ -1458,6 +1529,8 @@ const Pianta=(function(){
       panning={id:e.pointerId, p0:p, v0:{...view}}; return;
     }
     if(e.pointerType==='mouse' && e.button!==0) return;
+    // mentre si misura il dito sposta il foglio, non disegna
+    if(!quotaModal.hidden){ panning={id:e.pointerId, p0:p, v0:{...view}, tocco:true}; return; }
     drawing={id:e.pointerId, pts:[toWorld(p)], spts:[p]};
     magnete=null;
     // dito tenuto fermo su porta/finestra: dopo mezzo secondo si sposta
@@ -1502,7 +1575,8 @@ const Pianta=(function(){
     ctx.font=`700 12px 'Inter', system-ui, sans-serif`;
     for(const [u,v] of lati){
       const mid=(u+v)/2, pt=toScreen(hor?{x:mid,y:f.y}:{x:f.x,y:mid});
-      const txt=f2(Math.max(0,(v-u)*K))+' m';
+      const capo= u===da ? (hor?{x:da,y:f.y}:{x:f.x,y:da}) : (hor?{x:a,y:f.y}:{x:f.x,y:a});
+      const txt=f2(Math.max(0,(v-u)*K-(capiMuro(f.o, hor?f.y:f.x, hor?capo.x:capo.y, NaN)?spess/2:0)))+' m';
       ctx.save(); ctx.translate(pt.x, pt.y); if(!hor) ctx.rotate(-Math.PI/2);
       const tw=ctx.measureText(txt).width+12;
       ctx.fillStyle=t.accent; ctx.fillRect(-tw/2,6,tw,18);
@@ -1551,7 +1625,7 @@ const Pianta=(function(){
     }
     if(gesture){ if(ptrs.size<2){ gesture=null; saveSoon(); } }
     if(!ptrs.size) gestureLock=false;
-    if(panning && e.pointerId===panning.id){ panning=null; saveSoon(); return; }
+    if(panning && e.pointerId===panning.id){ const pn=panning; panning=null; if(pn.tocco && !annullato && dist(sp(e),pn.p0)<8){ view=pn.v0; tocco(pn.p0); } saveSoon(); return; }
     if(erasing && e.pointerId===erasing.id){
       if(erasing.changed){ aggiorna(); } erasing=null;
       if(e.pointerType!=='mouse') cursor=null;
@@ -1637,7 +1711,7 @@ const Pianta=(function(){
     selWall=i; popPunto=wp; requestDraw();
     const w=walls[i], hor=w.y1===w.y2, lu=(hor?w.x2-w.x1:w.y2-w.y1);
     const q=quotaDi(w), dd=dedotte.find(x=>x.o===(w.y1===w.y2?'H':'V') && x.a===(w.y1===w.y2?w.x1:w.y1) && x.b===(w.y1===w.y2?w.x2:w.y2));
-    $('popT').textContent= q ? `Muro · ${f2(q.val)} m` : (dd ? `Muro · ${f2(dd.val)} m (dalle altre misure)` : (inScala ? `Muro · ${f2(lu/PPM)} m` : 'Muro'));
+    $('popT').textContent= q ? `Muro · ${f2(q.val)} m` : (dd ? `Muro · ${f2(dd.val)} m (dalle altre misure)` : (inScala ? `Muro · ${f2(lu/PPM-inPiu(hor?'H':'V', hor?w.y1:w.x1, hor?w.x1:w.y1, hor?w.x2:w.y2))} m` : 'Muro'));
     $('popMis').lastChild.textContent= q ? 'Cambia misura' : 'Misura muro';
     pop.hidden=false;
     const r=pop.getBoundingClientRect();
@@ -1724,13 +1798,14 @@ const Pianta=(function(){
     $('qTratto').querySelectorAll('button').forEach(b=>b.classList.toggle('on', (b.dataset.t==='tutto')===!!tutto));
     const q=quotaDi(quotaMuro), hor=quotaMuro.y1===quotaMuro.y2;
     // misura già ricavata dalle altre: suggerita in grigio nella casella
-    let dd=null; if(!q){ const dn=distanzeNote(); dd= hor ? dn.x(quotaMuro.x1,quotaMuro.x2) : dn.y(quotaMuro.y1,quotaMuro.y2); }
+    const piu=inPiu(hor?'H':'V', hor?quotaMuro.y1:quotaMuro.x1, hor?quotaMuro.x1:quotaMuro.y1, hor?quotaMuro.x2:quotaMuro.y2);
+    let dd=null; if(!q){ const dn=distanzeNote(); dd= hor ? dn.x(quotaMuro.x1,quotaMuro.x2) : dn.y(quotaMuro.y1,quotaMuro.y2); if(dd!=null) dd-=piu; }
     qVal.value= q ? fmtIn(q.val) : '';
     qVal.placeholder= dd>0.005 ? fmtIn(Math.round(dd*100)/100) : '3,40';
     $('qDel').hidden=!q; scordaConflitto();
     const w=quotaMuro;
     $('qInfo').textContent= modoLaser ? 'Punta il laser e premi il pulsante: la misura arriva qui e si salva da sola.'
-      : (inScala && !q ? `Nel disegno: ${f2((hor?w.x2-w.x1:w.y2-w.y1)/PPM)} m` : 'Lunghezza del muro in metri, da spigolo a spigolo.');
+      : (inScala && !q ? `Nel disegno: ${f2((hor?w.x2-w.x1:w.y2-w.y1)/PPM-piu)} m` : 'In metri, da muro a muro. Tocca un altro muro per passare a quello.');
     requestDraw();
   }
   $('qTratto').addEventListener('click', e=>{ const b=e.target.closest('button'); if(!b || !quotaPezzo) return; sceltaTratto(b.dataset.t==='tutto'); try{ qVal.focus(); }catch(_){} });
@@ -1777,11 +1852,7 @@ const Pianta=(function(){
     // se c'è già la misura di tutta la parete (e non del pezzo) si parte da quella
     sceltaTratto(fila && !quotaDi(w) && !!quotaDi(quotaTutto));
     $('qAltro').hidden=!modoLaser;
-    rafficaInizio=0; clearTimeout(rafficaT);
-    quotaModal.hidden=false;
-    // focus subito, dentro il tocco: su iPhone è l'unico modo per avere la casella pronta
-    try{ qVal.focus(); qVal.select(); }catch(_){}
-    setTimeout(muroInVista, 400);
+    testiQuota('Misura del muro', ''); mostraQuota();
   }
   // con la tastiera aperta il muro scelto resta visibile sopra la finestra
   function muroInVista(){
@@ -1790,10 +1861,69 @@ const Pianta=(function(){
     const top=(vv?vv.offsetTop:0)+80, bot=(vv?vv.offsetTop+vv.height:innerHeight)-(card?card.offsetHeight:0)-24;
     if(bot-top<40) return;
     const w=quotaMuro, m=toScreen({x:(w.x1+w.x2)/2, y:(w.y1+w.y2)/2});
-    if(m.y<top || m.y>bot){ view.ty+=(top+bot)/2-m.y; requestDraw(); }
+    const dy= m.y<top || m.y>bot ? (top+bot)/2-m.y : 0, dx= m.x<20 || m.x>W-20 ? W/2-m.x : 0;
+    if(!dx && !dy) return;
+    const da=vistaPrima ? vistaPrima.da : {...view};
+    view={s:view.s, tx:view.tx+dx, ty:view.ty+dy}; vistaPrima={da, a:{...view}}; requestDraw();
   }
   if(window.visualViewport) window.visualViewport.addEventListener('resize', ()=>setTimeout(muroInVista, 50));
-  function chiudiQuota(){ quotaModal.hidden=true; quotaMuro=null; quotaPezzo=quotaTutto=null; selWall=-1; requestDraw(); }
+  function chiudiQuota(){ quotaModal.hidden=true; quotaMuro=null; quotaPezzo=quotaTutto=null; selWall=-1; selRegion=-1;
+    if(vistaPrima && !giro){ if(view.tx===vistaPrima.a.tx && view.ty===vistaPrima.a.ty && view.s===vistaPrima.a.s) view=vistaPrima.da; vistaPrima=null; }
+    requestDraw(); }
+  let vistaPrima=null;      // com'era il foglio prima di spostarlo per far vedere il muro
+  // chiusa da chi misura: finisce anche il giro (se le misure bastano, si mette in scala)
+  function finisciQuota(){
+    const g=giro; giro=null; chiudiQuota(); renderPanel();
+    if(g && !inScala && regions.length && regions.every(x=>misurato(x.data))) mettiInScala();
+  }
+  function avviaGiro(){
+    chiudiMenu(); chiudiPop(); chiudiNomi(); apriCassetto(false);
+    giro={saltati:new Set(), loc:null, alt:false}; btnGiro.hidden=true; prossimoGiro();
+  }
+  function prossimoGiro(){
+    const resta=lungoIlGiro(), t=resta[0];
+    if(t){
+      giro.loc=t.r.data ? t.r.data.locId : null;
+      const w= t.o==='H' ? {x1:t.a,y1:t.c,x2:t.b,y2:t.c} : {x1:t.c,y1:t.a,x2:t.c,y2:t.b};
+      quotaPezzo=quotaTutto=w; selWall=-1; selRegion=regions.indexOf(t.r);
+      $('qTratto').hidden=true; $('qAltro').hidden=true;
+      sceltaTratto(false); testiQuota(nomeLocale(t.r, selRegion), resta.length===1 ? 'ultima misura' : `mancano ${resta.length} misure`);
+      mostraQuota(); return;
+    }
+    if(!giro.alt){                                  // per ultima l'altezza, una per tutti
+      giro.alt=true; quotaMuro=quotaPezzo=quotaTutto=null; selRegion=-1;
+      $('qTratto').hidden=true; $('qAltro').hidden=true; $('qDel').hidden=true; scordaConflitto();
+      testiQuota('Altezza dei locali', 'vale per tutti');
+      qVal.value=fmtIn(docRef && docRef.H>0 ? docRef.H : 2.7); qVal.placeholder='2,70';
+      $('qInfo').textContent='Se una stanza è diversa, la cambi poi toccandola.';
+      mostraQuota(); return;
+    }
+    finisciQuota();
+    const m=lungoIlGiro().length; if(m) toast(`Giro finito · ${m===1?'manca ancora 1 misura':`mancano ancora ${m} misure`}`, 3200);
+  }
+  function testiQuota(titolo, sotto){
+    $('qTitle').textContent=titolo; $('qPasso').textContent=sotto||'';
+    $('qCancel').textContent= giro ? (giro.alt ? 'Lascia così' : 'Salta') : 'Annulla';
+    $('qSalva').textContent= giro ? 'Avanti' : 'Salva';
+  }
+  function mostraQuota(){
+    rafficaInizio=0; clearTimeout(rafficaT); qFresco=true;
+    quotaModal.hidden=false;
+    try{ qVal.focus({preventScroll:true}); qVal.select(); }catch(_){}
+    requestDraw(); setTimeout(muroInVista, 60);
+  }
+  /* tastiera grande: niente tastiera del telefono, il disegno resta visibile */
+  let qFresco=true;                                 // la prima cifra sostituisce il valore proposto
+  $('qTasti').addEventListener('pointerdown', e=>e.preventDefault());   // la casella resta attiva
+  $('qTasti').addEventListener('click', e=>{
+    const b=e.target.closest('[data-k]'); if(!b) return;
+    const k=b.dataset.k; let v= qFresco && k!=='del' ? '' : qVal.value;
+    if(k==='del') v=qFresco ? '' : v.slice(0,-1);
+    else if(k===',') v= v.includes(',') ? v : (v||'0')+',';
+    else if(v.length<7) v+=k;
+    qFresco=false; qVal.value=v; scordaConflitto();
+  });
+  qVal.addEventListener('input', ()=>{ qFresco=false; });
   function salvaQuota(val, togli){
     const w=quotaMuro; if(!w) return chiudiQuota();
     snapshot();
@@ -1801,7 +1931,7 @@ const Pianta=(function(){
       if(c.q) quote=quote.filter(q=>q!==c.q);
       else { const l=locDi(c.loc); if(l){ l[c.d]=0; if(l.auto) l.auto[c.d]=false; } }
     });
-    const hor=w.y1===w.y2, nuova={o:hor?'H':'V', c:hor?w.y1:w.x1, a:hor?w.x1:w.y1, b:hor?w.x2:w.y2, val};
+    const hor=w.y1===w.y2, nuova={o:hor?'H':'V', c:hor?w.y1:w.x1, a:hor?w.x1:w.y1, b:hor?w.x2:w.y2, val}; nuova.n=capiMuro(nuova.o, nuova.c, nuova.a, nuova.b);
     quote=quote.filter(q=>!(q.o===nuova.o && q.c===nuova.c && q.a===nuova.a && q.b===nuova.b));
     let opposti=0;
     if(val>0){
@@ -1817,6 +1947,10 @@ const Pianta=(function(){
     if(inScala){ inScala=false; avvisi=[]; }
     chiudiQuota();
     const compilate=aggiorna();
+    if(giro){
+      toast(compilate.length ? regions.filter(r=>r.data && compilate.includes(r.data.name)).map(r=>`${r.data.name} ${f1(calcola(r.data,r).floor)} m²`).join(' · ')||'Misura salvata' : `${f2(val)} m`, 1800);
+      prossimoGiro(); return;
+    }
     const tutte=regions.length && regions.every(x=>misurato(x.data));
     if(val>0 && tutte){ setTimeout(mettiInScala, 300); return; }
     toast(val>0 ? (compilate.length ? `${f2(val)} m · ${compilate.join(', ')}: misure compilate` : (modoLaser ? `${f2(val)} m · tocca il prossimo muro` : (opposti ? `${f2(val)} m · aggiornato anche il muro opposto` : `${f2(val)} m salvati`))) : 'Misura tolta');
@@ -1825,11 +1959,17 @@ const Pianta=(function(){
     e.preventDefault();
     qVal.value=misConferma(qVal.value);
     const v=num(qVal.value); if(!v){ toast('Scrivi la lunghezza in metri'); return; }
+    if(giro && giro.alt){
+      if(v>12){ toast('Altezza troppo grande: controlla la misura'); return; }
+      if(docRef && Math.abs((docRef.H||2.7)-v)>.001){ snapshot(); altezzaUnica(docRef, v); aggiorna(); }
+      prossimoGiro(); return;
+    }
     const w=quotaMuro, hor=w.y1===w.y2;
     const esc_={o:hor?'H':'V', c:hor?w.y1:w.x1, a:hor?w.x1:w.y1, b:hor?w.x2:w.y2};
-    const errore=controllaTratto(hor?'x':'y', esc_.a, esc_.b, v, null, esc_, 'La misura');
+    const piu=inPiu(esc_.o, esc_.c, esc_.a, esc_.b);
+    const errore=controllaTratto(hor?'x':'y', esc_.a, esc_.b, v, null, esc_, 'La misura', piu);
     if(errore){ const i=$('qInfo'); i.textContent=errore; i.classList.add('pz-err');
-      togliabili=conflitti(hor?'x':'y', esc_.a, esc_.b, v, esc_).slice(0,3);
+      togliabili=conflitti(hor?'x':'y', esc_.a, esc_.b, v, esc_, piu).slice(0,3);
       $('qConf').innerHTML=togliabili.map((c,k)=>`<button type="button" class="pz-chip" data-k="${k}">È giusta ${f2(v)}: togli ${f2(c.val)} m${c.vincoli[0].loc!=null ? ' ('+esc((locDi(c.vincoli[0].loc)||{}).nome||'stanza')+')' : ''}</button>`).join('');
       $('qConf').hidden=!togliabili.length;
       qVal.focus(); return; }
@@ -1842,12 +1982,21 @@ const Pianta=(function(){
   $('qConf').addEventListener('click', e=>{ const b=e.target.closest('[data-k]'), c=b && togliabili[+b.dataset.k]; if(c) salvaQuota(num(qVal.value), c.vincoli); });
   qVal.addEventListener('input', scordaConflitto);
   $('qDel').addEventListener('click', ()=>salvaQuota(0));
-  $('qClose').addEventListener('click', chiudiQuota);
-  $('qCancel').addEventListener('click', chiudiQuota);
-  quotaModal.addEventListener('click', e=>{ if(e.target===quotaModal) chiudiQuota(); });
+  $('qClose').addEventListener('click', finisciQuota);
+  $('qCancel').addEventListener('click', ()=>{
+    if(!giro) return finisciQuota();
+    if(quotaMuro){ const w=quotaMuro, h=w.y1===w.y2; giro.saltati.add((h?'H'+w.y1:'V'+w.x1)+'|'+(h?w.x1:w.y1)+'|'+(h?w.x2:w.y2)); }
+    prossimoGiro();
+  });
+  btnGiro.addEventListener('click', avviaGiro);
 
   function tocco(p){
     const wp=toWorld(p);
+    if(!quotaModal.hidden){                        // si sta misurando: un altro muro = si passa a quello
+      if(giro && giro.alt) return;
+      const j=muroVicino(wp, 22); if(j>=0){ giro=null; selRegion=-1; apriQuota(j); }
+      return;
+    }
     const fi=infissoVicino(wp, 16); if(fi>=0){ apriInfisso(fi); return; }
     const mi=muroVicino(wp, 16);    if(mi>=0){ if(modoLaser) apriQuota(mi); else apriPop(mi, p, wp); return; }
     const ri=regionAt(wp);
@@ -1871,7 +2020,6 @@ const Pianta=(function(){
      Le pareti vengono "alzate" all'altezza dei locali (Three.js, caricato solo
      quando serve). Un tocco su una parete apre la finestra per porte e finestre. */
   let T3=null;
-  const SPESS=.12; // spessore pareti nel 3D (m)
   const vista3D=()=>!$('v3d').hidden;
   function caricaThree(){
     const add=src=>new Promise((ok,ko)=>{ const sc=document.createElement('script'); sc.src=src; sc.onload=ok; sc.onerror=ko; document.head.appendChild(sc); });
@@ -1944,7 +2092,7 @@ const Pianta=(function(){
       vetro:new THREE.MeshLambertMaterial({color:tk('--accent'), transparent:true, opacity:.28, depthWrite:false}),
       presa:new THREE.MeshBasicMaterial({transparent:true, opacity:0, depthWrite:false})
     };
-    const K=metriPerUnita(), Hm=altezzaMuri();
+    const K=metriPerUnita(), Hm=altezzaMuri(), SPESS=spess||.12;
     const tutti=walls.concat(angoli);
     let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity;
     for(const w of tutti){ x0=Math.min(x0,w.x1); y0=Math.min(y0,w.y1); x1=Math.max(x1,w.x2); y1=Math.max(y1,w.y2); }
@@ -2098,13 +2246,14 @@ const Pianta=(function(){
   }
   window.addEventListener('resize', resize);
   // Apre il foglio per il preventivo d (cb.cambio a ogni modifica, cb.fine alla chiusura).
-  function apri(d, cb){
+  function apri(d, cb, conGiro){
     carica(d); alChiudere=cb||null; aperto=true;
     ov.hidden=false; document.body.style.overflow='hidden';
     chiudiMenu(); chiudiPop(); apriCassetto(false);
     resize(); aggiornaModello();
     if(walls.length) inquadra(false); else { view={s:1, tx:W/2, ty:H/2}; }
     renderPanel(); etichettaAperture(); bottoniStoria(); requestDraw();
+    if(conGiro && lungoIlGiro().length){ avviaGiro(); return; }
     let help=false; try{ help=localStorage.getItem(KEY_HELP)==='1'; }catch(_){}
     if(daCollegare().length) toast('Disegna le stanze: quando una si chiude, scegli a quale locale corrisponde', 4500); else
     toast(help ? (walls.length ? 'Tocca una stanza per le misure, un muro per porte e finestre' : 'Disegna col dito il contorno della casa')
@@ -2115,7 +2264,7 @@ const Pianta=(function(){
     chiudiNomi();
     if(!modal.hidden) chiudiModal();
     if(!infModal.hidden) chiudiInfisso();
-    if(!quotaModal.hidden) chiudiQuota();
+    if(!quotaModal.hidden){ giro=null; chiudiQuota(); }
     if(vista3D()) chiudi3D();
     esporta();
     aperto=false; ov.hidden=true; document.body.style.overflow='';
@@ -2154,7 +2303,7 @@ const Pianta=(function(){
   bottoniStoria();
   return {apri, chiudi, scala, aggiornaDoc, controllaLocale, compila, aperto:()=>aperto,
           _tagliaCode:(ws,max)=>tagliaCode(sistemaPareti(ws), max),   // per i test
-          _suggeriti:()=>suggeriti.map(i=>walls[i]), _totali:()=>totali, _muri:()=>walls,
+          _suggeriti:()=>suggeriti.map(i=>walls[i]), _totali:()=>totali, _dedotte:()=>dedotte, _daMisurare:d=>{ carica(d); ricalcola(); return lungoIlGiro().map(t=>({o:t.o,c:t.c,a:t.a,b:t.b,loc:t.r.data&&t.r.data.locId})); }, _muri:()=>walls,
           // cambia i muri come farebbe il dito, con lo stesso giro di aggiornamento
           _modifica:(d,...passi)=>{ carica(d); alChiudere=null; aggiornaModello(); passi.forEach(ws=>{ walls=sistemaPareti(ws); aggiornaModello(); }); esporta(); docRef=null; }};
 })();
