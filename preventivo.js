@@ -8,7 +8,7 @@
 //    cliente:{nome,tel,email,indirizzo},
 //    locali:[{id,nome,L,W,H, lav:{id:true}, imp:{el:{on,p,nota},id:{…}},
 //             inf:[{tipo,lung,alt,ante,apr,prezzo}], man:[{nome,q,u,p}], note}],
-//    prezzi:{idLavoro:€}, sconto, iva, validita, totale}
+//    prezzi:{idLavoro:€} (un locale può avere i suoi: l.prezzi), sconto, iva, validita, totale}
 // ══════════════════════════════════════════════════════════
 
 /* ── lavori più usati: ognuno sa su quale superficie si applica ── */
@@ -45,7 +45,24 @@ const NOMI_LOCALI=['Soggiorno','Cucina','Camera','Cameretta','Bagno','Corridoio'
 const H_BASE=2.7;
 
 /* ── numeri ── */
-function prNum(v){ const n=parseFloat(String(v==null?'':v).replace(',','.')); return Number.isFinite(n)&&n>0?n:0; }
+// Come si scrive in Italia: "1.500" e "1.500,50" sono migliaia, "6,5" è decimale.
+function prDec(v, migliaia){
+  if(typeof v==='number') return Number.isFinite(v)&&v>0?v:0;
+  let t=String(v==null?'':v).replace(/[\s€']/g,'');
+  if(t.includes(',')) t=t.replace(/\./g,'').replace(',','.');
+  else if(migliaia && /^[1-9]\d{0,2}(\.\d{3})+$/.test(t)) t=t.replace(/\./g,'');
+  const n=parseFloat(t); return Number.isFinite(n)&&n>0?n:0;
+}
+const prNum=v=>prDec(v, true);       // importi e quantità
+// Misure in metri: qui il punto è sempre decimale (il laser manda "4.255") e un
+// intero da 100 in su è in centimetri (340 → 3,40 m).
+function misNum(v){ const n=prDec(v); return n>=100 && /^\s*\d+\s*$/.test(String(v)) ? n/100 : n; }
+// Da 20 a 99 senza virgola può essere l'uno o l'altro: si chiede.
+function misConferma(v){
+  const n=prDec(v);
+  if(n>=20 && n<100 && /^\s*\d+\s*$/.test(String(v)) && confirm(`Hai scritto ${n}. Sono centimetri, cioè ${prF2(n/100)} m?\n\nOK = ${n} centimetri\nAnnulla = ${n} metri`)) return prIn(n/100);
+  return v;
+}
 const prF2=n=>(Number(n)||0).toLocaleString('it-IT',{minimumFractionDigits:2,maximumFractionDigits:2});
 const prF1=n=>(Number(n)||0).toLocaleString('it-IT',{minimumFractionDigits:1,maximumFractionDigits:1});
 const prEur=n=>'€ '+prF2(n);
@@ -53,7 +70,7 @@ const prIn=v=> v>0 ? String(Math.round(v*100)/100).replace('.',',') : '';
 
 /* ── modello ── */
 function impVuoti(){ return {el:{on:false,p:0,nota:''}, id:{on:false,p:0,nota:''}}; }
-function nuovoLocale(id, nome){ return {id, nome:nome||'', L:0, W:0, H:H_BASE, lav:{}, corpo:{}, imp:impVuoti(), inf:[], man:[], note:''}; }
+function nuovoLocale(id, nome){ return {id, nome:nome||'', L:0, W:0, H:H_BASE, lav:{}, corpo:{}, prezzi:{}, imp:impVuoti(), inf:[], man:[], note:''}; }
 function nuovoInfisso(tipo){ const d=TIPI_INF[tipo]||TIPI_INF.finestra; return {tipo:TIPI_INF[tipo]?tipo:'finestra', lung:d.lung, alt:d.alt, ante:d.ante, apr:'battente', prezzo:d.prezzo}; }
 // Prezzi proposti: quelli base, sostituiti da quelli del listino dell'impresa.
 function prezziListino(){
@@ -89,6 +106,7 @@ function normalizzaDoc(d){
     const n=Object.assign(nuovoLocale(i), l||{});
     n.lav=Object.assign({}, n.lav||{});
     n.corpo=Object.assign({}, n.corpo||{});
+    n.prezzi=Object.assign({}, n.prezzi||{});
     n.imp=Object.assign(impVuoti(), n.imp||{});
     IMPIANTI.forEach(k=>{ n.imp[k.id]=Object.assign({on:false,p:0,nota:''}, n.imp[k.id]||{}); });
     n.inf=(Array.isArray(n.inf)?n.inf:[]).map(x=>Object.assign(nuovoInfisso(x&&x.tipo), x||{}));
@@ -113,6 +131,16 @@ function locSup(l){
 }
 const descInfisso=x=>`${APR[x.apr]||APR.battente}, ${x.ante} ${x.ante>1?'ante':'anta'}`;
 const nomeInfisso=x=>`${(TIPI_INF[x.tipo]||TIPI_INF.finestra).lbl} ${Math.round(prNum(x.lung))}×${Math.round(prNum(x.alt))} mm`;
+// Prezzo di un lavoro in un locale: quello scritto solo per lui, o quello del preventivo.
+const haPrezzoSuo=(l,id)=>Number.isFinite((l.prezzi||{})[id]);
+const prezzoLav=(l,id,prezzi)=>haPrezzoSuo(l,id) ? l.prezzi[id] : prNum(prezzi[id]);
+// Lavori spuntati in un locale senza misure e senza importo a corpo: non entrano nel totale.
+const lavSenzaImporto=l=> locMisurato(l) ? [] : LAVORI_STD.filter(x=>x.su!=='corpo' && (l.lav||{})[x.id] && !prNum((l.corpo||{})[x.id])).map(x=>x.nome);
+const docSenzaImporto=d=>(d.locali||[]).map(l=>({id:l.id, nome:l.nome||'Senza nome', lavori:lavSenzaImporto(l)})).filter(x=>x.lavori.length);
+function confermaSenzaImporto(d){
+  const m=docSenzaImporto(d); if(!m.length) return true;
+  return confirm(`Questi lavori non entrano nel preventivo, perché il locale non ha misure né un importo:\n\n${m.map(x=>`• ${x.nome}: ${x.lavori.join(', ')}`).join('\n')}\n\nCreo il PDF lo stesso?`);
+}
 // Righe di un locale: {nome, nota, q, u, p, tot, inf?}
 function locRighe(l, prezzi){
   const s=locSup(l), out=[];
@@ -124,7 +152,7 @@ function locRighe(l, prezzi){
       if(p) out.push({nome:x.nome, q:1, u:'a corpo', p, tot:p});
       return;
     }
-    const q= x.su==='corpo' ? 1 : s[x.su], p=prNum(prezzi[x.id]);
+    const q= x.su==='corpo' ? 1 : s[x.su], p=prezzoLav(l, x.id, prezzi);
     out.push({nome:x.nome, q, u: x.su==='corpo'?'a corpo':'m²', su:x.su, p, tot:q*p});
   });
   IMPIANTI.forEach(k=>{
@@ -361,9 +389,9 @@ function wzSalva(){
   const s=wzEl('wzSalvato'); if(s && doc && (doc.cliente.nome || doc.locali.length)) s.textContent='Salvataggio…';
   clearTimeout(_wzSaveT); _wzSaveT=setTimeout(wzSalvaOra, 700);
 }
-// Il prezzo di un lavoro più usato diventa quello proposto nei prossimi preventivi.
+// I prezzi del preventivo restano nel preventivo: nel listino ci vanno solo se lo si chiede.
+const wzDiversiDalListino=()=>{ const p=prezziListino(); return LAVORI_STD.some(x=>prNum(doc.prezzi[x.id])!==prNum(p[x.id])); };
 function wzAggiornaListino(id, v){ const l=Store.loadListino(); l[id]=v; Store.saveListino(l); }
-function wzSetPrezzo(id, v){ if(!doc) return; doc.prezzi[id]=v; wzAggiornaListino(id, v); }
 
 /* ── schermate ── */
 function wzRender(){
@@ -460,12 +488,13 @@ function wzSchermata(){
     <h2 class="wz-h2">Lavori</h2>
     <div class="wz-sec">In tutti i locali <small>spunta una volta, vale per ogni stanza</small></div>
     <div class="wz-rows">${n?comuni:'<p class="wz-empty">Aggiungi prima i locali.</p>'}</div>
+    <button type="button" class="wz-link" id="wzNelListino" data-a="nel-listino"${wzDiversiDalListino()?'':' hidden'}>Usa questi prezzi anche nei prossimi preventivi</button>
     <div class="wz-sec">Stanza per stanza <small>impianti, infissi, extra o eccezioni</small></div>
     ${pianta&&haPianta(doc)?`<div class="wz-plan">${svgPianta(doc,'lavori')}</div>`:''}
     <div class="wz-rows">${doc.locali.map(l=>{ const t=locTot(l,doc.prezzi), dd=wzDiff(l); return `
       <button type="button" class="wz-row" data-room="${l.id}">
         <span class="n">${esc(l.nome||'Senza nome')}</span>
-        <span class="d">${locMisurato(l)?'':'<span class="wz-pill todo">a corpo</span> '}${dd?esc(dd):(locMisurato(l)?'Solo i lavori comuni':'')}</span>
+        <span class="d">${locMisurato(l)?'':`<span class="wz-pill todo">${lavSenzaImporto(l).length?'manca l\'importo':'a corpo'}</span> `}${dd?esc(dd):(locMisurato(l)?'Solo i lavori comuni':'')}</span>
         <span class="v">${t?prEur(t):'—'}</span>${chev}</button>`; }).join('')}</div>
     <div class="wz-sec">Per tutto il cantiere <small>una volta sola, non per locale</small></div>
     <div class="wz-rows">${doc.cantiere.map((x,i)=>`
@@ -499,6 +528,7 @@ function wzSchermata(){
     ${String(doc.cliente.nome||'').trim()?'':`<div class="wz-field"><label class="wz-lbl" for="wzNome3">Cliente <span style="text-transform:none;letter-spacing:0;font-weight:500">· serve per il PDF</span></label>
       <input class="wz-input" id="wzNome3" data-cli="nome" placeholder="Nome e cognome" autocomplete="off"></div>`}
     ${senzaImpresa?`<div class="wz-nota">Il PDF uscirà senza il nome della tua impresa. <button type="button" class="wz-link-in" data-a="impresa">Completa i dati impresa →</button></div>`:''}
+    ${docSenzaImporto(doc).map(x=>`<div class="wz-nota"><b>${esc(x.nome)}</b> non ha misure né importo: ${esc(x.lavori.join(', ').toLowerCase())} non ${x.lavori.length>1?'sono':'è'} nel totale. <button type="button" class="wz-link-in" data-a="sistema" data-id="${x.id}">Sistema →</button></div>`).join('')}
     <div class="wz-sum">${(blocchi+blocCant)||'<div class="wz-sum-room"><p class="wz-empty">Nessuna lavorazione ancora. Torna al passo Lavori.</p></div>'}</div>
     <div class="wz-tot">
       <div class="r"><span>Subtotale lavori</span><span>${prEur(T.sub)}</span></div>
@@ -551,6 +581,7 @@ function wzPdf(){
     const n=wzEl('wzNome3'); if(n) n.focus();
     return;
   }
+  if(!confermaSenzaImporto(doc)) return;
   wzSalvaOra();
   apriPdfModal(buildPdfPrev(doc), 'Preventivo '+numDoc(doc.numero));
 }
@@ -585,7 +616,7 @@ function wzTogliPianta(){
   doc.via='manuale'; doc.pianta=null;
   doc.locali.forEach(l=>{
     l.inf=l.inf.filter(x=>!x.pid || prNum(x.prezzo)).map(x=>{ const y=Object.assign({},x); delete y.pid; return y; });
-    delete l.daPianta; delete l.inPianta; l.dedExtra=0;
+    delete l.daPianta; delete l.inPianta; delete l.auto; l.dedExtra=0;
     if(!String(l.nome||'').trim()) l.nome='Locale';
   });
   wzSalva(); wzRender();
@@ -626,6 +657,11 @@ function wzClick(e){
   else if(act==='disegno') wzInizia('disegno');
   else if(act==='disegna') wzDisegna();
   else if(act==='torna-pianta') wzVai(1);
+  else if(act==='sistema'){ wzVai(2); wzApriScheda(+a.dataset.id); }
+  else if(act==='nel-listino'){
+    LAVORI_STD.forEach(x=>wzAggiornaListino(x.id, prNum(doc.prezzi[x.id])));
+    a.hidden=true; wzToast('Listino aggiornato con questi prezzi');
+  }
   else if(act==='impresa'){ wzSalvaOra(); if(typeof goPage==='function') goPage('impostazioni'); }
   else if(act==='aggiungi-pianta'){ doc.via='disegno'; wzSalva(); wzRender(); wzDisegna(); }
   else if(act==='togli-pianta'){
@@ -643,13 +679,14 @@ function wzInput(e){
   if(d.nome){ const l=doc.locali.find(x=>x.id===+d.nome); if(l){ l.nome=t.value; wzSalva(); } return; }
   if(d.mis){
     const l=doc.locali.find(x=>x.id===+d.id); if(!l) return;
-    l[d.mis]= d.mis==='H' ? (prNum(t.value)||H_BASE) : prNum(t.value);
+    l[d.mis]= d.mis==='H' ? (misNum(t.value)||H_BASE) : misNum(t.value);
     const s=locSup(l), mq=document.querySelector(`[data-mq="${l.id}"]`); if(mq) mq.textContent= s?prF1(s.pavimento)+' m²':'—';
     const ci=document.querySelector('.wz-cta-info'); if(ci) ci.innerHTML=wzCtaInfo();
     wzSalva(); return;
   }
   if(d.prezzo){
-    wzSetPrezzo(d.prezzo, prNum(t.value));
+    doc.prezzi[d.prezzo]=prNum(t.value);
+    const nl=wzEl('wzNelListino'); if(nl) nl.hidden=!wzDiversiDalListino();
     const x=LAVORI_STD.find(v=>v.id===d.prezzo), q=document.querySelector(`[data-tq="${d.prezzo}"]`); if(x && q) q.textContent=wzQTutti(x);
     const ci=document.querySelector('.wz-cta-info'); if(ci) ci.innerHTML=wzCtaInfo();
     wzSalva(); return;
@@ -678,6 +715,12 @@ function wzAggTotali(){
 }
 function wzChange(e){
   const t=e.target, d=t.dataset;
+  if(d.mis){
+    // si riscrive in metri quello che è stato capito (340 → 3,4)
+    const l=doc.locali.find(x=>x.id===+d.id);
+    if(l && t.value.trim()){ t.value= prIn(misNum(d.mis==='H' ? t.value : misConferma(t.value))); wzInput(e); }
+    return;
+  }
   if(d.tutti){
     const id=d.tutti, on=t.checked;
     doc.locali.forEach(l=>{ l.lav[id]=on; });
@@ -700,10 +743,12 @@ function wzControllaPianta(l, L, W){
   return null;
 }
 /* ── misure: la pianta si mette in scala quando tutte le stanze le hanno ── */
-function wzDopoMisure(l, cambiate){
+// assi = {L,W}: i lati appena cambiati a mano
+function wzDopoMisure(l, assi){
+  const cambiate=assi.L || assi.W;
   if(!(doc.via==='disegno' && haPianta(doc) && l.inPianta && typeof Pianta!=='undefined')) return null;
   if(cambiate) doc.pianta.inScala=false;
-  const compilate=Pianta.compila ? Pianta.compila(doc) : [];
+  const compilate=Pianta.compila ? Pianta.compila(doc, l.id, assi) : [];
   const daMisurare=doc.locali.filter(x=>x.inPianta && !locMisurato(x)).length;
   if(daMisurare || doc.pianta.inScala) return compilate.length ? `Misure ricavate anche per: ${compilate.join(', ')}` : null;
   const r=Pianta.scala(doc);
@@ -725,7 +770,7 @@ function wzChiudiScheda(silenzioso){
   document.body.style.overflow='';
   const l=wzLoc(); let msg=null; _wzCliente=false;
   // misure cambiate dalla scheda lavori: stesso controllo della scheda misure
-  if(l && wzStep===2 && _wzMisPrima!==null && _wzMisPrima!==[l.L,l.W,l.H].join('|')) msg=wzDopoMisure(l, true);
+  if(l && wzStep===2 && _wzMisPrima!==null && _wzMisPrima!==[l.L,l.W,l.H].join('|')) { const pr=_wzMisPrima.split('|').map(Number); msg=wzDopoMisure(l, {L:pr[0]!==l.L, W:pr[1]!==l.W}); }
   wzSel=null; _wzMisPrima=null;
   if(!silenzioso){ wzRender(); if(msg) wzToast(msg); }
 }
@@ -754,11 +799,12 @@ function wzQLav(l,x){
   const s=locSup(l), on=!!l.lav[x.id];
   if(aCorpoQui(l,x)){ const p=prNum(l.corpo[x.id]); return 'senza misure: prezzo a corpo'+(on&&p?` → ${prEur(p)}`:(on?' · scrivi l\'importo':'')); }
   const q= x.su==='corpo' ? 1 : s[x.su];
-  return (x.su==='corpo' ? 'a corpo' : `${prF2(q)} ${SU_LBL[x.su]}`) + (on && q ? ` → ${prEur(q*prNum(doc.prezzi[x.id]))}` : '');
+  return (x.su==='corpo' ? 'a corpo' : `${prF2(q)} ${SU_LBL[x.su]}`) + (on && q ? ` → ${prEur(q*prezzoLav(l, x.id, doc.prezzi))}` : '');
 }
 function wzPrezzoLav(l,x){
   if(aCorpoQui(l,x)) return `<input inputmode="decimal" data-corpo="${x.id}" value="${prIn(prNum(l.corpo[x.id]))}" placeholder="0" aria-label="Importo a corpo ${x.nome}"><small>€ a corpo</small>`;
-  return `<input inputmode="decimal" data-prezzo="${x.id}" value="${prIn(prNum(doc.prezzi[x.id]))}" aria-label="Prezzo ${x.nome}"><small>${x.su==='corpo'?'€ a corpo':'€ al m²'}</small>`;
+  const base=prIn(prNum(doc.prezzi[x.id]));
+  return `<input inputmode="decimal" data-prezzo="${x.id}" value="${haPrezzoSuo(l,x.id)?(prIn(l.prezzi[x.id])||'0'):base}" placeholder="${base||'0'}" aria-label="Prezzo ${x.nome} in questo locale"><small data-suo="${x.id}">${haPrezzoSuo(l,x.id)?'€ solo qui':'€ al m²'}</small>`;
 }
 function wzDisegnaLavori(){
   const l=wzLoc(), s=locSup(l);
@@ -836,7 +882,7 @@ function wzApriListino(primaVolta){
   _wzListino=true; wzSel=null;
   wzEl('wzSheet').innerHTML=`
     <div class="wz-sh-head"><h3>I tuoi prezzi</h3><button type="button" class="wz-x" data-sh="close-listino" aria-label="Chiudi">×</button></div>
-    <p class="wz-lead">${primaVolta?'Prima di iniziare: controlla i prezzi dei lavori più usati. Li ritrovi in ogni preventivo e puoi sempre cambiarli.':'Prezzi proposti nei nuovi preventivi. Si aggiornano anche quando li cambi dentro un preventivo.'}</p>
+    <p class="wz-lead">${primaVolta?'Prima di iniziare: controlla i prezzi dei lavori più usati. Li ritrovi in ogni preventivo e puoi sempre cambiarli.':'Prezzi proposti nei nuovi preventivi. Cambiarne uno dentro un preventivo non tocca il listino.'}</p>
     <div class="wz-rows">${LAVORI_STD.map(x=>`
       <label class="wz-lav on wz-lst">
         <span class="ln-n">${x.nome}</span>
@@ -848,10 +894,11 @@ function wzApriListino(primaVolta){
   document.body.style.overflow='hidden';
 }
 function wzSalvaListino(){
-  const l=Store.loadListino();
+  const l=Store.loadListino(), prima=prezziListino();
   document.querySelectorAll('[data-lst]').forEach(inp=>{
-    const v=prNum(inp.value); l[inp.dataset.lst]=v;
-    if(doc && !preventivi.some(p=>String(p.id)===String(doc.id) && p.stato!=='bozza')) doc.prezzi[inp.dataset.lst]=v;
+    const id=inp.dataset.lst, v=prNum(inp.value); l[id]=v;
+    // la bozza aperta segue il listino, tranne i prezzi già cambiati apposta
+    if(doc && (doc.stato||'bozza')==='bozza' && prNum(doc.prezzi[id])===prNum(prima[id])) doc.prezzi[id]=v;
   });
   l._ok=1; Store.saveListino(l);
   _wzListino=false; wzChiudiScheda(true);
@@ -890,7 +937,7 @@ function wzSheetInput(e){
   const l=wzLoc(); if(!l) return;
   if(d.smis){
     const pre=t.id.charAt(0);
-    const nuovo={L:prNum(wzEl(pre+'L').value), W:prNum(wzEl(pre+'W').value), H:prNum(wzEl(pre+'H').value)||H_BASE};
+    const nuovo={L:misNum(wzEl(pre+'L').value), W:misNum(wzEl(pre+'W').value), H:misNum(wzEl(pre+'H').value)||H_BASE};
     if(pre==='m'){ const kv=wzEl('mKv'); if(kv) kv.innerHTML=wzKv(locSup(Object.assign({}, l, nuovo))); return; }
     const prima=!!locSup(l);
     Object.assign(l, nuovo); wzSalva();
@@ -898,11 +945,16 @@ function wzSheetInput(e){
     wzAggLavori(); return;   // scheda lavori: le misure valgono subito
   }
   if(d.shNome!==undefined){ l.nome=t.value; wzSalva(); return; }
-  if(d.prezzo) wzSetPrezzo(d.prezzo, prNum(t.value));
+  if(d.prezzo){
+    // vale solo in questo locale; vuoto o uguale agli altri = prezzo del preventivo
+    const v=prNum(t.value);
+    if(!t.value.trim() || v===prNum(doc.prezzi[d.prezzo])) delete l.prezzi[d.prezzo]; else l.prezzi[d.prezzo]=v;
+    const sm=document.querySelector(`[data-suo="${d.prezzo}"]`); if(sm) sm.textContent=haPrezzoSuo(l,d.prezzo)?'€ solo qui':'€ al m²';
+  }
   else if(d.corpo) l.corpo[d.corpo]=prNum(t.value);
   else if(d.impP) l.imp[d.impP].p=prNum(t.value);
   else if(d.impN) l.imp[d.impN].nota=t.value;
-  else if(d.inf!==undefined && t.tagName==='INPUT') l.inf[+d.inf][d.k]= d.k==='prezzo' ? prNum(t.value) : (parseInt(t.value,10)||0);
+  else if(d.inf!==undefined && t.tagName==='INPUT') l.inf[+d.inf][d.k]= d.k==='prezzo' ? prNum(t.value) : Math.round(prNum(t.value));
   else if(d.man!==undefined && t.tagName==='INPUT') l.man[+d.man][d.k]= d.k==='nome' ? t.value : prNum(t.value);
   else if(d.note!==undefined) l.note=t.value;
   else return;
@@ -912,6 +964,7 @@ function wzSheetChange(e){
   const l=wzLoc(); if(!l || wzStep!==2) return;
   const t=e.target, d=t.dataset;
   if(d.smis){
+    if(t.value.trim()){ t.value=prIn(misNum(d.smis==='H' ? t.value : misConferma(t.value))); wzSheetInput(e); }
     const errore=wzControllaPianta(l, l.L, l.W);
     if(errore){
       const pr=String(_wzMisPrima||'').split('|').map(Number);
@@ -945,11 +998,11 @@ function wzSheetClick(e){
     wzSalva(); const L=wzEl('mL'); if(L && !L.value) L.focus(); return;
   }
   if(act==='salva-mis'){
-    const nL=prNum(wzEl('mL').value), nW=prNum(wzEl('mW').value), cambiate= nL!==l.L || nW!==l.W;
+    const nL=misNum(misConferma(wzEl('mL').value)), nW=misNum(misConferma(wzEl('mW').value)), assi={L:nL!==l.L, W:nW!==l.W};
     const errore=wzControllaPianta(l, nL, nW);
     if(errore){ wzToast(errore); return; }
-    l.L=nL; l.W=nW; l.H=prNum(wzEl('mH').value)||H_BASE;
-    const msg=wzDopoMisure(l, cambiate);
+    l.L=nL; l.W=nW; l.H=misNum(wzEl('mH').value)||H_BASE;
+    const msg=wzDopoMisure(l, assi);
     _wzMisPrima=null; wzSalva(); wzChiudiScheda();
     const restano=doc.locali.filter(x=>!locMisurato(x)).length;
     wzToast(msg || (locMisurato(l) ? (restano?`Misure salvate · ${restano} da misurare`:'Tutti i locali sono misurati') : 'Mancano lunghezza e larghezza'));

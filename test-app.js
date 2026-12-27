@@ -504,5 +504,82 @@ try {
   check('Vano aperto divide il muro; totale dei pezzi dal muro opposto', diviso && totale && pezzo && tutte, JSON.stringify({ diviso, tot, pezzo, loc }));
 } catch (e) { check('Vano aperto divide il muro; totale dei pezzi dal muro opposto', false, e.message); }
 
+// ── I 9 errori dell'audit: importi e misure ──
+const U9 = 48, S9 = (a, b, c, d) => ({ x1: a * U9, y1: b * U9, x2: c * U9, y2: d * U9 });
+const RETT = [S9(0,0,10,0), S9(0,10,10,10), S9(0,0,0,10), S9(10,0,10,10)], TRAMEZZO = S9(5,0,5,10);
+const pianta9 = (sb, walls, quote) => {
+  const d = JSON.parse(JSON.stringify(DOC)); d.via = 'disegno'; d.locali = [];
+  d.pianta = { walls, rooms: [], infissi: [], quote: quote || [] };
+  run(sb, 'doc=normalizzaDoc(' + JSON.stringify(d) + '); Pianta.compila(doc);');
+};
+const loc9 = sb => JSON.parse(run(sb, 'JSON.stringify(doc.locali.map(l=>[l.nome,l.L,l.W]))'));
+const prova9 = (nome, f) => { try { const sb = loadApp({}); boot(sb); const r = f(sb); check(nome, r.ok, JSON.stringify(r)); } catch (e) { check(nome, false, e.stack); } };
+
+prova9('1. Correggendo un muro la stanza lo segue (e viceversa)', sb => {
+  pianta9(sb, RETT, [{ o:'H', c:0, a:0, b:480, val:5 }, { o:'V', c:0, a:0, b:480, val:6 }]);
+  const prima = loc9(sb);
+  run(sb, 'delete doc.locali[0].auto; Pianta.compila(doc);');   // preventivo salvato prima della v49
+  run(sb, 'doc.pianta.quote[0].val=4; Pianta.compila(doc);');
+  const dopo = loc9(sb);
+  run(sb, 'doc.locali[0].L=4.5; Pianta.compila(doc, doc.locali[0].id, {L:true});');
+  const q = JSON.parse(run(sb, 'JSON.stringify(doc.pianta.quote.map(q=>q.val))'));
+  return { ok: prima[0][1] === 5 && dopo[0][1] === 4 && loc9(sb)[0][1] === 4.5 && q[0] === 4.5, prima, dopo, q };
+});
+prova9('2. Stanza misurata divisa in due: i m² non restano quelli interi', sb => {
+  pianta9(sb, RETT);
+  run(sb, `Object.assign(doc.locali[0],{nome:'Soggiorno',L:5,W:6,auto:{}}); Pianta._modifica(doc, ${JSON.stringify(RETT.concat(TRAMEZZO))});`);
+  const l = loc9(sb), q = JSON.parse(run(sb, 'JSON.stringify(doc.pianta.quote.map(q=>[q.o,q.b-q.a,q.val]))'));
+  // il 5 resta sul muro intero; ogni metà è alta 6 e larga "da misurare"
+  return { ok: l.length === 2 && l.every(x => x[1] === 0 && x[2] === 6) && q.some(x => x[0] === 'H' && x[1] === 480 && x[2] === 5), l, q };
+});
+prova9('3. Muro tolto tra due stanze: una sola, giusta, con i lavori di tutte e due; rimesso, tornano', sb => {
+  const due = RETT.concat(TRAMEZZO);
+  pianta9(sb, due);
+  run(sb, `Object.assign(doc.locali[0],{nome:'Sala',L:3,W:5,auto:{}}); Object.assign(doc.locali[1],{nome:'Camera',L:3,W:5,auto:{}});
+    doc.locali[1].lav.tp=true; doc.locali[1].imp.el={on:true,p:700,nota:''}; Pianta._modifica(doc, ${JSON.stringify(RETT)});`);
+  const una = loc9(sb), lav = JSON.parse(run(sb, 'JSON.stringify([doc.locali[0].lav.tp,doc.locali[0].imp.el.p])'));
+  run(sb, `Pianta._modifica(doc, ${JSON.stringify(due)});`);
+  const torna = loc9(sb), el = JSON.parse(run(sb, 'JSON.stringify(doc.locali.map(l=>l.imp.el.on))'));
+  return { ok: una.length === 1 && una[0][1] === 6 && una[0][2] === 5 && lav[0] === true && lav[1] === 700
+    && torna.length === 2 && torna.some(x => x[0] === 'Camera' && x[1] === 3 && x[2] === 5) && el.filter(Boolean).length === 1, una, lav, torna, el };
+});
+prova9('4. Stanza cancellata dal foglio: esce dal preventivo', sb => {
+  pianta9(sb, RETT);
+  run(sb, `Object.assign(doc.locali[0],{nome:'Soggiorno',L:5,W:6,auto:{}}); doc.locali[0].lav.pp=true;
+    doc.locali.push(Object.assign(nuovoLocale(9,'Scale'),{L:2,W:2})); Pianta._modifica(doc, []);`);
+  const l = loc9(sb);
+  return { ok: l.length === 1 && l[0][0] === 'Scale', l };
+});
+prova9('5. Lavori senza misure né importo: segnalati prima del PDF', sb => {
+  run(sb, 'doc=normalizzaDoc(' + JSON.stringify(DOC) + '); wzStep=3;');
+  const m = JSON.parse(run(sb, 'JSON.stringify(docSenzaImporto(doc))')), scr = run(sb, 'wzSchermata()');
+  run(sb, 'doc.locali[2].corpo.tp=200;');
+  return { ok: m.length === 1 && m[0].nome === 'Ripostiglio' && scr.includes('data-a="sistema"') && run(sb, 'docSenzaImporto(doc).length') === 0, m };
+});
+prova9('6. Migliaia all\'italiana negli importi, decimali nelle misure', sb => {
+  const r = JSON.parse(run(sb, `JSON.stringify(['1.500','1.500,50','1.234.567','6,5','6.5','0.500','12.75','€ 1.200',1.125,''].map(prNum).concat(misNum('4.255'),misNum('3,40')))`));
+  return { ok: JSON.stringify(r) === '[1500,1500.5,1234567,6.5,6.5,0.5,12.75,1200,1.125,0,4.255,3.4]', r };
+});
+prova9('7. Prezzo speciale: solo in quella stanza; il listino non cambia da solo', sb => {
+  run(sb, `doc=normalizzaDoc(${JSON.stringify(DOC)}); doc.locali.forEach(l=>{l.lav={pp:true};}); wzStep=2; wzSel=1;
+    wzSheetInput({target:{dataset:{prezzo:'pp'}, value:'99', tagName:'INPUT'}});
+    wzInput({target:{dataset:{prezzo:'tp'}, value:'8', tagName:'INPUT'}});`);
+  const r = JSON.parse(run(sb, `JSON.stringify({p:doc.locali.slice(0,2).map(l=>locRighe(l,doc.prezzi).find(x=>x.nome==='Posa pavimento').p), doc:doc.prezzi.tp, lst:Store.loadListino()})`));
+  run(sb, `wzClick({target:{closest:s=>s==='[data-a]'?{dataset:{a:'nel-listino'}}:null}});`);
+  return { ok: r.p[0] === 99 && r.p[1] === 30 && r.doc === 8 && !('pp' in r.lst) && !('tp' in r.lst) && run(sb, 'Store.loadListino().tp') === 8, r };
+});
+prova9('8. Stanza a L: stessi m² prima e dopo la messa in scala', sb => {
+  const L = RETT.concat(S9(5,0,5,6), S9(5,6,10,6));    // nello schizzo il bagno è molto più grande del vero
+  pianta9(sb, L, [{ o:'H', c:0, a:0, b:240, val:3 }, { o:'H', c:0, a:240, b:480, val:2.5 }, { o:'V', c:0, a:0, b:480, val:7 }, { o:'V', c:480, a:0, b:288, val:2.5 }]);
+  const pav = () => JSON.parse(run(sb, 'JSON.stringify(doc.locali.map(l=>+locSup(l).pavimento.toFixed(2)))'));
+  const prima = pav(); run(sb, 'Pianta.scala(doc)'); const dopo = pav();
+  // 5,5×7 − 2,5×2,5 = 32,25
+  return { ok: Math.abs(prima[0] - 32.25) < .02 && Math.abs(dopo[0] - 32.25) < .02, prima, dopo };
+});
+prova9('9. Centimetri riconosciuti nelle misure', sb => {
+  const r = JSON.parse(run(sb, `JSON.stringify(['340','270','4','4,20','100,5'].map(misNum))`));
+  return { ok: JSON.stringify(r) === '[3.4,2.7,4,4.2,100.5]', r };
+});
+
 console.log('\n' + (fail === 0 ? `🟢 TUTTO VERDE — ${pass} test superati` : `🔴 ${fail} test FALLITI (${pass} superati)`));
 process.exit(fail === 0 ? 0 : 1);

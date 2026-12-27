@@ -30,6 +30,8 @@ const Pianta=(function(){
   let quote=[];                     // misure dei muri: {o:'H'|'V', c, a, b, val} (c = y o x del muro, a..b il tratto, val in metri)
   let infissi=[];                   // porte e finestre: {x,y,o,tipo,w,h,sill} (x,y sul muro; w,h,sill in metri)
   let troppoGrande=false;           // disegno troppo esteso per cercare i locali
+  let spans=null;                   // locId → lati della stanza prima della modifica in corso
+  let perse=[];                     // stanze aperte o unite: se si richiudono, tornano con nome e lavori
   let avvisi=[];                    // misure che non tornano dopo la messa in scala
   let mode='draw';
   const ptrs=new Map();
@@ -40,7 +42,9 @@ const Pianta=(function(){
   /* ── utilità ── */
   const f2=n=>n.toLocaleString('it-IT',{minimumFractionDigits:2,maximumFractionDigits:2});
   const f1=n=>n.toLocaleString('it-IT',{minimumFractionDigits:1,maximumFractionDigits:1});
-  const num=v=>{ const n=parseFloat(String(v||'').replace(',','.')); return Number.isFinite(n)&&n>0 ? n : 0; };
+  const num=v=>misNum(v);          // metri; un intero da 100 in su è in centimetri (340 → 3,40)
+  // porte e finestre: 80 → 0,80 m (centimetri), 1200 → 1,20 m (millimetri)
+  const numAp=v=>{ const n=prDec(v); return n>=500 ? n/1000 : (n>=10 ? n/100 : n); };
   const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const gs=v=>Math.round(v/CELL)*CELL;
   const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
@@ -62,30 +66,73 @@ const Pianta=(function(){
     infissi=(Array.isArray(p.infissi)?p.infissi:[]).map(f=>Object.assign({}, f));
     quote=(Array.isArray(p.quote)?p.quote:[]).filter(q=>q && (q.o==='H'||q.o==='V') && [q.c,q.a,q.b,q.val].every(Number.isFinite)).map(q=>Object.assign({}, q));
     infissi.forEach(f=>{ if(!f.id) f.id=nuovoIdInf(); });
+    perse=(Array.isArray(p.perse)?p.perse:[]).filter(x=>x && x.anchor && x.loc); spans=null;
     inScala=!!p.inScala; chiudiAperture= p.chiudiAperture!==false;
     view=(p.view && [p.view.s,p.view.tx,p.view.ty].every(Number.isFinite)) ? Object.assign({},p.view) : {s:1,tx:0,ty:0};
     avvisi=[]; hist=[]; fut=[];
   }
   const nuovoIdInf=()=>'f'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
-  // Ogni stanza chiusa è un locale del preventivo: le nuove lo diventano subito,
-  // quelle sparite (muri cancellati) lasciano il locale solo se ha già dei dati.
+  const inRegione=an=>grid ? regionAt({x:(an.gx+.5)*CELL, y:(an.gy+.5)*CELL}) : -1;
+  // Lati di ogni stanza collegata, nelle unità del foglio.
+  const latiDi=r=>({xa:(r.minx+grid.gx0)*CELL, xb:(r.maxx+1+grid.gx0)*CELL, ya:(r.miny+grid.gy0)*CELL, yb:(r.maxy+1+grid.gy0)*CELL});
+  const ASSI={L:{o:'H', a:'xa', b:'xb', c:['ya','yb']}, W:{o:'V', a:'ya', b:'yb', c:['xa','xb']}};
+  function spanStanze(){ const m=new Map(); if(grid) regions.forEach(r=>{ if(r.data) m.set(r.data.locId, latiDi(r)); }); return m; }
+  // Lavori scritti dentro un locale (per unire due stanze, e tornare indietro).
+  const lavoriDi=l=>JSON.stringify({lav:l.lav, corpo:l.corpo, prezzi:l.prezzi, imp:l.imp, inf:l.inf, man:l.man, note:l.note});
+  // Tolto il muro tra due stanze: i lavori della seconda passano a quella che resta.
+  function unisci(h, l){
+    l=JSON.parse(JSON.stringify(l));
+    Object.keys(l.lav||{}).forEach(k=>{ if(l.lav[k]) h.lav[k]=true; });
+    Object.keys(l.corpo||{}).forEach(k=>{ h.corpo[k]=(h.corpo[k]||0)+(l.corpo[k]||0); });
+    h.prezzi=Object.assign({}, l.prezzi, h.prezzi);
+    Object.keys(l.imp||{}).forEach(k=>{
+      const x=l.imp[k], y=h.imp[k]; if(!x || !x.on || !y) return;
+      if(y.on){ y.p=(y.p||0)+(x.p||0); y.nota=[y.nota,x.nota].filter(Boolean).join(' · '); } else h.imp[k]=x;
+    });
+    h.inf=h.inf.concat(l.inf||[]); h.man=h.man.concat(l.man||[]);
+    h.note=[h.note,l.note].filter(x=>String(x||'').trim()).join(' · ');
+  }
+  // Una stanza che si richiude dov'era ritrova il suo locale.
+  function ritrova(r){
+    let k=-1; perse.forEach((x,i)=>{ if(regions[inRegione(x.anchor)]===r && !locDi(x.loc.id)) k=i; });
+    if(k<0) return null;
+    const x=perse.splice(k,1)[0], l=x.loc, now=latiDi(r);
+    ['L','W'].forEach(d=>{ const A=ASSI[d]; if(!x.span || x.span[A.a]!==now[A.a] || x.span[A.b]!==now[A.b]) l[d]=0; });
+    const h=x.ospite && locDi(x.ospite.id);
+    if(h && lavoriDi(h)===x.ospite.dopo) Object.assign(h, JSON.parse(x.ospite.prima));
+    return l;
+  }
+  // Ogni stanza chiusa è un locale del preventivo: le nuove lo diventano subito;
+  // quelle aperte o unite a un'altra escono dal preventivo (non restano "fantasmi").
   function collegaLocali(){
-    if(!docRef) return;
+    if(!docRef || troppoGrande) return;
     const usati=new Set();
+    regions.forEach(r=>{ if(r.data && locDi(r.data.locId)) usati.add(r.data.locId); });
+    roomsData.forEach(d=>{
+      const l=locDi(d.locId); if(!l || usati.has(l.id)) return;
+      const ri=inRegione(d.anchor), h=ri>=0 && regions[ri].data && locDi(regions[ri].data.locId);
+      const x={anchor:d.anchor, loc:JSON.parse(JSON.stringify(l)), span:(spans && spans.get(l.id))||null};
+      if(h){ const prima=lavoriDi(h); unisci(h, l); x.ospite={id:h.id, prima, dopo:lavoriDi(h)}; }
+      else if(!l.daPianta) return;         // locale scritto a mano: resta, "non nella pianta"
+      perse.push(x); docRef.locali=docRef.locali.filter(y=>y!==l);
+    });
+    if(perse.length>30) perse=perse.slice(-30);
     regions.forEach(r=>{
-      if(r.data && locDi(r.data.locId)){ usati.add(r.data.locId); return; }
-      const id=docRef.locali.length ? Math.max(...docRef.locali.map(l=>l.id))+1 : 1;
-      const l=conLavoriComuni(nuovoLocale(id,''), docRef); l.daPianta=true;
+      if(r.data && locDi(r.data.locId)) return;
+      let l=ritrova(r);
+      if(!l){
+        const id=Math.max(0, ...docRef.locali.map(l=>l.id), ...perse.map(x=>x.loc.id))+1;
+        l=conLavoriComuni(nuovoLocale(id,''), docRef); l.daPianta=true; l.auto={};
+      }
       docRef.locali.push(l);
-      const d={anchor:{gx:r.lc.gx, gy:r.lc.gy}, locId:id};
+      const d={anchor:{gx:r.lc.gx, gy:r.lc.gy}, locId:l.id};
       roomsData=roomsData.filter(x=>!(x.anchor.gx===d.anchor.gx && x.anchor.gy===d.anchor.gy));
-      roomsData.push(d); r.data=vista(d); usati.add(id);
+      roomsData.push(d); r.data=vista(d); usati.add(l.id);
     });
     roomsData=roomsData.filter(d=>usati.has(d.locId) && regions.some(r=>r.data && r.data.ref===d));
     docRef.locali=docRef.locali.filter(l=>usati.has(l.id) || !l.daPianta || locMisurato(l) || locRighe(l,docRef.prezzi).length || String(l.note||'').trim());
     docRef.locali.forEach(l=>{ l.inPianta=usati.has(l.id); if(!l.inPianta) delete l.forma; });
-    // forma delle stanze non rettangolari: il pavimento toglie la parte che manca
-    regions.forEach(r=>{ const l=r.data && locDi(r.data.locId); if(!l) return; const f=formaRegione(r); if(f.a<0.999 || f.p>1.001) l.forma=f; else delete l.forma; });
+    impostaForma();
     // ordine dei locali = ordine delle stanze sulla pianta (dall'alto a sinistra)
     const ord=new Map(regions.map((r,i)=>[r.data && r.data.locId, i]));
     docRef.locali.sort((a,b)=>(ord.has(a.id)?ord.get(a.id):1e6)-(ord.has(b.id)?ord.get(b.id):1e6));
@@ -93,7 +140,8 @@ const Pianta=(function(){
     // nel preventivo gli si dà un prezzo (prezzo e aperture scelti lì restano)
     const TIPO={porta:'porta', finestra:'finestra', portafinestra:'portafinestra'};
     docRef.locali.forEach(l=>{ l.dedExtra=0; });
-    const vivi=new Set();
+    const vivi=new Set(), noti=new Map();
+    docRef.locali.forEach(l=>l.inf.forEach(x=>{ if(x.pid && (!noti.has(x.pid) || prNum(x.prezzo))) noti.set(x.pid, x); }));
     infissi.forEach(f=>{
       if(!muroDi(f)) return;
       const lati=latiInfisso(f).map(ri=>regions[ri].data && locDi(regions[ri].data.locId)).filter(Boolean);
@@ -104,17 +152,82 @@ const Pianta=(function(){
       lati.slice(1).forEach(l=>{ l.dedExtra+=area; });
       docRef.locali.forEach(l=>{ if(l!==own) l.inf=l.inf.filter(x=>x.pid!==f.id); });
       let x=own.inf.find(x=>x.pid===f.id);
-      if(!x){ x=nuovoInfisso(TIPO[f.tipo]); x.pid=f.id; x.prezzo=0; own.inf.push(x); }
+      if(!x){ x=noti.get(f.id); if(!x){ x=nuovoInfisso(TIPO[f.tipo]); x.pid=f.id; x.prezzo=0; } own.inf.push(x); }
       if(x.tipo!==TIPO[f.tipo]){ const n=nuovoInfisso(TIPO[f.tipo]); x.tipo=n.tipo; x.ante=n.ante; }
       x.lung=Math.round(f.w*1000); x.alt=Math.round(f.h*1000);
     });
     docRef.locali.forEach(l=>{ l.inf=l.inf.filter(x=>!x.pid || vivi.has(x.pid)); l.dedExtra=Math.round(l.dedExtra*1e4)/1e4; });
   }
+  // Forma delle stanze non rettangolari: il pavimento toglie la parte che manca.
+  function impostaForma(){
+    regions.forEach(r=>{ const l=r.data && locDi(r.data.locId); if(!l) return; const f=formaRegione(r); if(f.a<0.999 || f.p>1.001) l.forma={a:f.a, p:f.p}; else delete l.forma; });
+  }
+  /* ── MISURE SCRITTE E MISURE RICAVATE ──
+     l.auto = {L,W}: true se quel lato arriva dalle misure dei muri. I lati
+     ricavati si ricalcolano a ogni modifica e non fanno mai da vincolo:
+     correggendo un muro, la stanza lo segue. */
+  function migraAuto(){
+    if(!docRef || !grid) return;
+    let dq=null, fatto=false;
+    regions.forEach(r=>{
+      const l=r.data && locDi(r.data.locId); if(!l || l.auto) return;
+      dq=dq||distanzeNote(true);
+      const s=latiDi(r), vL=dq.x(s.xa,s.xb), vW=dq.y(s.ya,s.yb);
+      l.auto={L:l.L>0 && vL!=null && Math.abs(vL-l.L)<.011, W:l.W>0 && vW!=null && Math.abs(vW-l.W)<.011};
+      fatto=true;
+    });
+    if(fatto) ricalcola();
+  }
+  // Stanza divisa, unita o allargata: la misura scritta per il lato vecchio non
+  // vale più per lei, ma resta vera per quel tratto di muro.
+  function salvaMisureVecchie(){
+    if(!spans || !grid) return;
+    const ora=spanStanze();
+    spans.forEach((v,id)=>{
+      const l=locDi(id), n=ora.get(id); if(!l) return;
+      ['L','W'].forEach(d=>{
+        const A=ASSI[d], a=v[A.a], b=v[A.b];
+        if(!(l[d]>0) || (n && n[A.a]===a && n[A.b]===b)) return;
+        if(!(l.auto||{})[d] && !quoteValide().some(q=>q.o===A.o && q.a===a && q.b===b)){
+          const q=A.c.map(k=>({o:A.o, c:v[k], a, b, val:l[d]})).find(quotaValida);
+          if(q) quote.push(q);
+        }
+        if(n){ l[d]=0; if(l.auto) l.auto[d]=false; }
+      });
+    });
+  }
+  // Dopo ogni modifica: stanze, locali, misure ricavate, superfici. Ritorna le stanze compilate.
+  function aggiornaModello(){
+    ricalcola();
+    if(!docRef || troppoGrande) return [];
+    migraAuto(); salvaMisureVecchie(); collegaLocali();
+    ricalcola();
+    const fatti=compilaDaQuote();
+    ricalcola(); impostaForma();
+    spans=spanStanze();
+    return fatti;
+  }
+  // Una misura scritta nella scheda della stanza vale anche per i muri lunghi quanto la stanza.
+  function fissa(r, l, assi){
+    const s=latiDi(r), anche=[]; l.auto=l.auto||{};
+    ['L','W'].forEach(d=>{
+      if(!assi[d]) return;
+      const A=ASSI[d]; l.auto[d]=false;
+      if(!(l[d]>0)) return;
+      quote.forEach(q=>{ if(q.o===A.o && q.a===s[A.a] && q.b===s[A.b]) q.val=l[d]; });
+      // stanza tra gli stessi due muri: quel lato è lo stesso
+      regions.forEach(x=>{
+        const y=x!==r && x.data && locDi(x.data.locId), t=latiDi(x);
+        if(y && y[d]>0 && t[A.a]===s[A.a] && t[A.b]===s[A.b] && Math.abs(y[d]-l[d])>TOLL_MISURE){ y[d]=l[d]; anche.push(y.nome||'un\'altra stanza'); }
+      });
+    });
+    return anche;
+  }
   function esporta(){
     clearTimeout(saveT);
     if(!docRef) return;
     collegaLocali();
-    docRef.pianta={walls, rooms:roomsData, infissi, quote, inScala, chiudiAperture, view, anteprima:anteprima()};
+    docRef.pianta={walls, rooms:roomsData, infissi, quote, perse, inScala, chiudiAperture, view, anteprima:anteprima()};
     if(alChiudere && alChiudere.cambio) alChiudere.cambio();
   }
   // Disegno "da stampa": muri, stanze come rettangoli (righe di quadretti unite), infissi.
@@ -141,8 +254,7 @@ const Pianta=(function(){
   }
 
   /* ── annulla ── */
-  const stato=()=>JSON.stringify({walls, roomsData, inScala, infissi, quote,
-    locs: docRef ? docRef.locali.filter(l=>l.daPianta||l.inPianta).map(l=>({id:l.id, nome:l.nome, L:l.L, W:l.W, H:l.H, daPianta:!!l.daPianta})) : []});
+  const stato=()=>JSON.stringify({walls, roomsData, inScala, infissi, quote, perse, chiudiAperture, locs: docRef ? docRef.locali : []});
   function bottoniStoria(){ $('btnUndo').disabled=!hist.length; $('btnRedo').disabled=!fut.length; }
   function snapshot(){
     hist.push(stato());
@@ -150,15 +262,13 @@ const Pianta=(function(){
     fut=[]; bottoniStoria();
   }
   function ripristina(str){
-    const s=JSON.parse(str);
+    const s=JSON.parse(str), scalaCambia= !!s.inScala!==inScala;
     chiudiNomi();
     walls=s.walls; roomsData=s.roomsData; inScala=!!s.inScala; infissi=s.infissi||[]; quote=s.quote||[]; avvisi=[];
-    if(docRef) (s.locs||[]).forEach(x=>{
-      let l=locDi(x.id);
-      if(!l){ l=nuovoLocale(x.id, x.nome); l.daPianta=x.daPianta; docRef.locali.push(l); }
-      l.nome=x.nome; l.L=x.L; l.W=x.W; l.H=x.H;
-    });
+    perse=s.perse||[]; spans=null; chiudiAperture=s.chiudiAperture!==false; etichettaAperture();
+    if(docRef) docRef.locali=s.locs||[];
     chiudiPop(); bottoniStoria(); aggiorna();
+    if(scalaCambia && walls.length) inquadra(false);
   }
   function undo(){
     if(!hist.length){ toast('Niente da annullare'); return; }
@@ -521,16 +631,34 @@ const Pianta=(function(){
   /* ── calcoli ── */
   const misurato=d=>!!d && d.L>0 && d.W>0;
   // i dati di una stanza sono quelli del suo locale nel preventivo
-  function vista(d){ const l=locDi(d.locId)||{}; return {ref:d, locId:d.locId, name:l.nome||'', L:l.L||0, W:l.W||0, H:l.H||0}; }
+  function vista(d){ const l=locDi(d.locId)||{}; return {ref:d, locId:d.locId, name:l.nome||'', L:l.L||0, W:l.W||0, H:l.H||0, auto:l.auto||{}}; }
   // r (facoltativo) = il locale sul foglio: serve per togliere porte e finestre
   // Forma di una stanza rispetto al suo rettangolo: a = quota di area occupata
   // (a L: < 1), p = perimetro vero / perimetro del rettangolo (a L: 1, a U: > 1).
+  // Le parti si pesano con le misure vere (non con le proporzioni dello schizzo):
+  // la superficie è la stessa prima e dopo la messa in scala.
+  function metrica(){
+    if(grid.met) return grid.met;
+    const lv=lineeEVincoli(null, null), s0=metriPerUnita();
+    const passi=(L, v, g0, n)=>{
+      const P= L.length>1 ? posizioni(L, v, s0) : null, m= P ? mappa(L,P) : (x=>x), out=new Float64Array(n);
+      for(let i=0;i<n;i++) out[i]=Math.max(0, m((i+1+g0)*CELL)-m((i+g0)*CELL));
+      return out;
+    };
+    return grid.met={cw:passi(lv.X, lv.vx, grid.gx0, grid.cols), rh:passi(lv.Y, lv.vy, grid.gy0, grid.rows)};
+  }
   function formaRegione(r){
     if(r._forma) return r._forma;
-    const w=r.maxx-r.minx+1, h=r.maxy-r.miny+1, cols=grid.cols, set=new Set(r.cells);
-    let bordo=0;
-    for(const c of r.cells){ const gx=c%cols; if(gx===0||!set.has(c-1)) bordo++; if(gx===cols-1||!set.has(c+1)) bordo++; if(!set.has(c-cols)) bordo++; if(!set.has(c+cols)) bordo++; }
-    r._forma={a:+(r.cells.length/(w*h)).toFixed(4), p:+(bordo/(2*(w+h))).toFixed(4)};
+    const {cw,rh}=metrica(), cols=grid.cols, cr=grid.cellRegion, id=cr[r.cells[0]];
+    let area=0, bordo=0, w=0, h=0;
+    for(let x=r.minx;x<=r.maxx;x++) w+=cw[x];
+    for(let y=r.miny;y<=r.maxy;y++) h+=rh[y];
+    for(const c of r.cells){
+      const x=c%cols, y=(c/cols)|0; area+=cw[x]*rh[y];
+      if(cr[c-1]!==id) bordo+=rh[y]; if(cr[c+1]!==id) bordo+=rh[y];
+      if(cr[c-cols]!==id) bordo+=cw[x]; if(cr[c+cols]!==id) bordo+=cw[x];
+    }
+    r._forma= w>0 && h>0 ? {a:+(area/(w*h)).toFixed(4), p:+(bordo/(2*(w+h))).toFixed(4)} : {a:1,p:1};
     return r._forma;
   }
   function calcola(d, r){
@@ -593,13 +721,15 @@ const Pianta=(function(){
     }
     return A.map((row,i)=>row[n]/row[i]);
   }
-  function risolvi(L, vincoli){
+  // posizioni delle linee in metri (non arrotondate); s0 = scala da usare se in
+  // questa direzione non c'è nessuna misura
+  function posizioni(L, vincoli, s0){
     const n=L.length-1;
     if(n<1) return L.map(()=>0);
     const orig=[]; for(let i=0;i<n;i++) orig.push(L[i+1]-L[i]);
     const rapp=vincoli.map(c=>c.val/(L[c.b]-L[c.a])).sort((a,b)=>a-b);
-    const s= rapp.length ? rapp[rapp.length>>1] : 1/PPM;   // metri per unità dello schizzo
-    const lam=.02;
+    const s= rapp.length ? rapp[rapp.length>>1] : (s0 || 1/PPM);   // metri per unità dello schizzo
+    const lam=.001;
     const M=Array.from({length:n},()=>new Array(n).fill(0)), rhs=new Array(n).fill(0);
     for(let i=0;i<n;i++){ M[i][i]+=lam; rhs[i]+=lam*s*orig[i]; }
     for(const c of vincoli){
@@ -607,6 +737,10 @@ const Pianta=(function(){
     }
     const g=gauss(M,rhs); if(!g) return null;
     const cum=[0]; for(let i=0;i<n;i++) cum.push(cum[i]+Math.max(.05, g[i]));
+    return cum;
+  }
+  function risolvi(L, vincoli, s0){
+    const cum=posizioni(L, vincoli, s0); if(!cum) return null;
     const P=cum.map(c=>Math.round(c*PPM/CELL)*CELL);
     for(let i=1;i<P.length;i++) if(P[i]<=P[i-1]) P[i]=P[i-1]+CELL;
     return P;
@@ -639,8 +773,8 @@ const Pianta=(function(){
      Le misure collegano le linee della pianta: due linee collegate (anche
      attraverso altre misure) hanno una distanza nota. Union-find pesato:
      off[i] = posizione della linea i rispetto alla radice del suo gruppo. */
-  function distanzeNote(){
-    const lv=lineeEVincoli(null, null);
+  function distanzeNote(soloMuri){
+    const lv=lineeEVincoli(null, null, soloMuri);
     const sistema=(n, vinc)=>{
       const par=[...Array(n).keys()], off=new Array(n).fill(0);
       const find=i=>{ if(par[i]!==i){ const q=par[i], r=find(q); off[i]+=off[q]; par[i]=r; } return par[i]; };
@@ -718,12 +852,15 @@ const Pianta=(function(){
     const dn=distanzeNote(), fatti=[];
     regions.forEach((r,i)=>{
       const l=r.data && locDi(r.data.locId); if(!l) return;
-      const xa=(r.minx+grid.gx0)*CELL, xb=(r.maxx+1+grid.gx0)*CELL, ya=(r.miny+grid.gy0)*CELL, yb=(r.maxy+1+grid.gy0)*CELL;
-      const vL=dn.x(xa,xb), vW=dn.y(ya,yb);
-      let ok=false;
-      if(vL!=null && vL>0.05 && !(l.L>0)){ l.L=Math.round(vL*100)/100; ok=true; }
-      if(vW!=null && vW>0.05 && !(l.W>0)){ l.W=Math.round(vW*100)/100; ok=true; }
-      if(ok){ if(!(l.H>0)) l.H=2.7; fatti.push(nomeLocale(r,i)); }
+      const s=latiDi(r), v={L:dn.x(s.xa,s.xb), W:dn.y(s.ya,s.yb)}, prima=locMisurato(l);
+      l.auto=l.auto||{};
+      ['L','W'].forEach(d=>{
+        if(l[d]>0 && !l.auto[d]) return;              // scritta a mano: resta
+        const ok=v[d]!=null && v[d]>0.05;
+        l[d]= ok ? Math.round(v[d]*100)/100 : 0; l.auto[d]=ok;
+      });
+      if(locMisurato(l) && !prima) fatti.push(nomeLocale(r,i));
+      if(!(l.H>0)) l.H=2.7;
     });
     return fatti;
   }
@@ -733,21 +870,24 @@ const Pianta=(function(){
      Bellman–Ford quanto può valere una nuova misura: se esce dall'intervallo
      di oltre TOLL_MISURE, non torna con il disegno e non si salva. */
   const TOLL_MISURE=0.5, TRATTO_MIN=0.05;
-  function lineeEVincoli(esclLoc, esclQuota){
-    const X=[...new Set(walls.flatMap(w=>[w.x1,w.x2]))].sort((a,b)=>a-b);
-    const Y=[...new Set(walls.flatMap(w=>[w.y1,w.y2]))].sort((a,b)=>a-b);
+  function lineeEVincoli(esclLoc, esclQuota, soloMuri){
+    // anche i capi delle misure: tolto un tramezzo, 3 + 3 fanno ancora 6
+    const qv=quoteValide(), capi=o=>qv.filter(q=>q.o===o).flatMap(q=>[q.a,q.b]);
+    const X=[...new Set(walls.flatMap(w=>[w.x1,w.x2]).concat(capi('H')))].sort((a,b)=>a-b);
+    const Y=[...new Set(walls.flatMap(w=>[w.y1,w.y2]).concat(capi('V')))].sort((a,b)=>a-b);
     const vx=[], vy=[];
-    if(grid) regions.forEach(r=>{
-      if(!misurato(r.data) || r.data.locId===esclLoc) return;
+    if(grid && !soloMuri) regions.forEach(r=>{
+      if(!r.data || r.data.locId===esclLoc) return;
+      const {L:rl, W:rw, auto, locId}=r.data;
       const xa=(r.minx+grid.gx0)*CELL, xb=(r.maxx+1+grid.gx0)*CELL, ya=(r.miny+grid.gy0)*CELL, yb=(r.maxy+1+grid.gy0)*CELL;
       const ia=X.indexOf(xa), ib=X.indexOf(xb), ja=Y.indexOf(ya), jb=Y.indexOf(yb);
-      if(ia>=0 && ib>ia) vx.push({a:ia, b:ib, val:r.data.L});
-      if(ja>=0 && jb>ja) vy.push({a:ja, b:jb, val:r.data.W});
+      if(ia>=0 && ib>ia && rl>0 && !auto.L) vx.push({a:ia, b:ib, val:rl, loc:locId, d:'L'});
+      if(ja>=0 && jb>ja && rw>0 && !auto.W) vy.push({a:ja, b:jb, val:rw, loc:locId, d:'W'});
     });
     quoteValide().forEach(q=>{
       if(esclQuota && q.o===esclQuota.o && q.c===esclQuota.c && q.a===esclQuota.a && q.b===esclQuota.b) return;
       const L= q.o==='H'?X:Y, ia=L.indexOf(q.a), ib=L.indexOf(q.b);
-      if(ia>=0 && ib>ia) (q.o==='H'?vx:vy).push({a:ia, b:ib, val:q.val});
+      if(ia>=0 && ib>ia) (q.o==='H'?vx:vy).push({a:ia, b:ib, val:q.val, q});
     });
     return {X, Y, vx, vy};
   }
@@ -769,17 +909,34 @@ const Pianta=(function(){
     if(!da || !db) return null;
     return {min:-db[a], max:da[b]};
   }
+  // Intervallo ammesso per la misura, o null se va bene. Le misure dello STESSO
+  // tratto (muro opposto, lato della stanza) non contano: si aggiornano insieme.
+  const altriVincoli=(vinc, ia, ib)=>vinc.filter(c=>!(c.a===ia && c.b===ib));
+  function fuoriPosto(n, vinc, ia, ib, val){
+    const r=intervallo(n, vinc, ia, ib, 0.01) || intervallo(n, vinc, ia, ib, TOLL_MISURE);
+    return !r || (val>=r.min-TOLL_MISURE && val<=r.max+TOLL_MISURE) ? null : r;
+  }
   // Controlla una misura nuova tra le linee a..b (asse 'x' o 'y'); messaggio se non torna.
   function controllaTratto(asse, a, b, val, esclLoc, esclQuota, cosa){
-    const lv=lineeEVincoli(esclLoc, esclQuota), L= asse==='x'?lv.X:lv.Y, vinc= asse==='x'?lv.vx:lv.vy;
+    const lv=lineeEVincoli(esclLoc, esclQuota), L= asse==='x'?lv.X:lv.Y;
     const ia=L.indexOf(a), ib=L.indexOf(b);
     if(ia<0 || ib<=ia || !(val>0)) return null;
-    const r=intervallo(L.length, vinc, ia, ib, 0.01) || intervallo(L.length, vinc, ia, ib, TOLL_MISURE);
+    const r=fuoriPosto(L.length, altriVincoli(asse==='x'?lv.vx:lv.vy, ia, ib), ia, ib, val);
     if(!r) return null;
-    if(val>=r.min-TOLL_MISURE && val<=r.max+TOLL_MISURE) return null;
     const lo=Math.max(TRATTO_MIN, r.min), hi=r.max;
     const campo= Number.isFinite(hi) ? `tra ${f2(lo)} e ${f2(hi)} m` : `almeno ${f2(lo)} m`;
     return `${cosa} ${f2(val)} m non torna con il disegno e le altre misure: qui ci stanno ${campo}. Se è giusta questa, correggi prima le altre.`;
+  }
+  // Le misure che, tolte, fanno tornare quella nuova: [{val, vincoli}]
+  function conflitti(asse, a, b, val, esclQuota){
+    const lv=lineeEVincoli(null, esclQuota), L= asse==='x'?lv.X:lv.Y, ia=L.indexOf(a), ib=L.indexOf(b);
+    const vinc=altriVincoli(asse==='x'?lv.vx:lv.vy, ia, ib), out=[], visti=new Set();
+    vinc.forEach(c=>{
+      const k=c.a+'|'+c.b; if(visti.has(k)) return; visti.add(k);
+      const stessi=vinc.filter(x=>x.a===c.a && x.b===c.b);
+      if(!fuoriPosto(L.length, vinc.filter(x=>!stessi.includes(x)), ia, ib, val)) out.push({val:c.val, vincoli:stessi});
+    });
+    return out;
   }
   // Proporzione col disegno: metri per unità ricavati dalle altre misure; se la nuova
   // misura è più del doppio (o meno della metà) di quel che sembra, si chiede conferma.
@@ -808,21 +965,8 @@ const Pianta=(function(){
   function scalaCore(){
     const misurati=regions.filter(r=>misurato(r.data)), qv=quoteValide();
     if(!misurati.length && !qv.length) return 'nessuna';
-    const X=[...new Set(walls.flatMap(w=>[w.x1,w.x2]))].sort((a,b)=>a-b);
-    const Y=[...new Set(walls.flatMap(w=>[w.y1,w.y2]))].sort((a,b)=>a-b);
-    const vx=[], vy=[];
-    for(const r of misurati){
-      const xa=(r.minx+grid.gx0)*CELL, xb=(r.maxx+1+grid.gx0)*CELL;
-      const ya=(r.miny+grid.gy0)*CELL, yb=(r.maxy+1+grid.gy0)*CELL;
-      const ia=X.indexOf(xa), ib=X.indexOf(xb), ja=Y.indexOf(ya), jb=Y.indexOf(yb);
-      if(ia>=0 && ib>ia) vx.push({a:ia, b:ib, val:r.data.L});
-      if(ja>=0 && jb>ja) vy.push({a:ja, b:jb, val:r.data.W});
-    }
-    for(const q of qv){
-      const L= q.o==='H'?X:Y, ia=L.indexOf(q.a), ib=L.indexOf(q.b);
-      if(ia>=0 && ib>ia) (q.o==='H'?vx:vy).push({a:ia, b:ib, val:q.val});
-    }
-    const PX=risolvi(X,vx), PY=risolvi(Y,vy);
+    const {X,Y,vx,vy}=lineeEVincoli(null, null), s0=metriPerUnita();
+    const PX=risolvi(X,vx,s0), PY=risolvi(Y,vy,s0);
     if(!PX || !PY) return 'errore';
     const mx=mappa(X,PX), my=mappa(Y,PY);
     walls=sistemaPareti(walls.map(w=>norm({x:mx(w.x1), y:my(w.y1)}, {x:mx(w.x2), y:my(w.y2)}))
@@ -830,10 +974,14 @@ const Pianta=(function(){
     roomsData.forEach(d=>{
       d.anchor={gx:Math.floor(mx((d.anchor.gx+.5)*CELL)/CELL), gy:Math.floor(my((d.anchor.gy+.5)*CELL)/CELL)};
     });
+    perse.forEach(p=>{
+      p.anchor={gx:Math.floor(mx((p.anchor.gx+.5)*CELL)/CELL), gy:Math.floor(my((p.anchor.gy+.5)*CELL)/CELL)};
+      if(p.span) p.span={xa:mx(p.span.xa), xb:mx(p.span.xb), ya:my(p.span.ya), yb:my(p.span.yb)};
+    });
     infissi.forEach(f=>{ f.x=mx(f.x); f.y=my(f.y); });
     quote.forEach(q=>{ if(q.o==='H'){ q.c=my(q.c); q.a=mx(q.a); q.b=mx(q.b); } else { q.c=mx(q.c); q.a=my(q.a); q.b=my(q.b); } });
     inScala=true;
-    ricalcola();
+    ricalcola(); impostaForma(); spans=spanStanze();
     // controllo: ogni locale misurato ha davvero le sue misure nel disegno?
     avvisi=[];
     regions.forEach((r,i)=>{
@@ -1127,7 +1275,7 @@ const Pianta=(function(){
     const b=e.target.closest('.pz-row'); if(b) apriModal(+b.dataset.r);
   });
 
-  function aggiorna(){ ricalcola(); renderPanel(); requestDraw(); saveSoon(); if(vista3D()) costruisci3D(false); }
+  function aggiorna(){ const f=aggiornaModello(); renderPanel(); requestDraw(); saveSoon(); if(vista3D()) costruisci3D(false); return f; }
 
   /* ── avvisi ── */
   let toastT=null;
@@ -1179,6 +1327,7 @@ const Pianta=(function(){
   form.addEventListener('submit', e=>{
     e.preventDefault();
     const r=regions[selRegion]; if(!r){ chiudiModal(); return; }
+    fL.value=misConferma(fL.value); fW.value=misConferma(fW.value);
     const ck=controllaStanza(r, num(fL.value), num(fW.value));
     if(ck.errore){ toast(ck.errore, 6000); return; }
     if(ck.dubbio && !confirm(ck.dubbio)) return;
@@ -1186,15 +1335,15 @@ const Pianta=(function(){
     if(!r.data || !locDi(r.data.locId)) collegaLocali();
     const l=r.data && locDi(r.data.locId); if(!l){ chiudiModal(); return; }
     const nL=num(fL.value), nW=num(fW.value);
-    const cambiate = nL!==l.L || nW!==l.W;
+    const assi={L:nL!==l.L, W:nW!==l.W}, cambiate = assi.L || assi.W;
     l.nome=fName.value.trim(); l.L=nL; l.W=nW; l.H=num(fH.value)||2.7;
-    const d=vista(r.data.ref);
+    const anche=fissa(r, l, assi);
     if(cambiate && inScala){ inScala=false; avvisi=[]; }
-    chiudiModal(); ricalcola(); compilaDaQuote(); aggiorna();
+    chiudiModal(); aggiorna();
     const tutte=regions.length && regions.every(x=>misurato(x.data));
     if(tutte && !inScala){ setTimeout(mettiInScala, 300); return; }   // l'ultima misura mette in scala da sola
     const restano=regions.filter(x=>!misurato(x.data)).length;
-    toast(misurato(d) ? (restano ? `Misure salvate · ${restano} ${restano===1?'stanza':'stanze'} da misurare` : 'Misure salvate') : 'Nome salvato · mancano lunghezza e larghezza');
+    toast(anche.length ? `Misure salvate · aggiornato lo stesso lato anche in ${anche.join(', ')}` : locMisurato(l) ? (restano ? `Misure salvate · ${restano} ${restano===1?'stanza':'stanze'} da misurare` : 'Misure salvate') : 'Nome salvato · mancano lunghezza e larghezza');
   });
   $('mClose').addEventListener('click', chiudiModal);
   $('mCancel').addEventListener('click', chiudiModal);
@@ -1227,7 +1376,7 @@ const Pianta=(function(){
   const miAperture=$('miAperture');
   const etichettaAperture=()=>{ miAperture.textContent = chiudiAperture ? 'Vani porta: dividono i locali ✓' : 'Vani porta: lasciali aperti'; };
   miAperture.addEventListener('click', ()=>{
-    chiudiAperture=!chiudiAperture; etichettaAperture(); chiudiMenu(); aggiorna();
+    snapshot(); chiudiAperture=!chiudiAperture; etichettaAperture(); chiudiMenu(); aggiorna();
     toast(chiudiAperture ? 'I vani porta chiudono i locali' : 'I vani porta restano aperti');
   });
   const miClear=$('miClear'); let clearArm=false;
@@ -1236,7 +1385,9 @@ const Pianta=(function(){
     if(!clearArm){ clearArm=true; miClear.textContent='Tocca di nuovo per cancellare'; return; }
     chiudiMenu();
     if(walls.length) snapshot();
-    walls=[]; roomsData=[]; infissi=[]; quote=[]; inScala=false; avvisi=[]; aggiorna(); toast('Foglio vuoto · ↶ per recuperarlo');
+    // via anche i locali nati dal disegno: restano solo quelli scritti a mano
+    if(docRef) docRef.locali=docRef.locali.filter(l=>!l.daPianta);
+    walls=[]; roomsData=[]; infissi=[]; quote=[]; perse=[]; spans=null; inScala=false; avvisi=[]; aggiorna(); toast('Foglio vuoto · ↶ per recuperarlo');
   });
   document.addEventListener('keydown', e=>{
     if(!aperto) return;
@@ -1509,8 +1660,12 @@ const Pianta=(function(){
     const r=regions[ri], target=locDi(id); if(!r || !r.data || !target) return;
     snapshot();
     const d=r.data.ref, prima=locDi(d.locId);
-    d.locId=id;
-    if(prima && prima!==target && prima.daPianta && !locMisurato(prima) && !String(prima.nome||'').trim()) docRef.locali=docRef.locali.filter(l=>l!==prima);
+    d.locId=id; target.auto=target.auto||{L:false,W:false};
+    // il locale provvisorio della stanza lascia il posto (e le misure) a quello scelto
+    if(prima && prima!==target && prima.daPianta){
+      if(!locMisurato(target)) ['L','W'].forEach(k=>{ if(prima[k]>0){ target[k]=prima[k]; target.auto[k]=!!(prima.auto||{})[k]; } });
+      docRef.locali=docRef.locali.filter(l=>l!==prima);
+    }
     aggiorna();
     toast(`${target.nome} collegato alla pianta`+(locMisurato(target)?'':' · toccalo per le misure'));
   }
@@ -1572,7 +1727,7 @@ const Pianta=(function(){
     let dd=null; if(!q){ const dn=distanzeNote(); dd= hor ? dn.x(quotaMuro.x1,quotaMuro.x2) : dn.y(quotaMuro.y1,quotaMuro.y2); }
     qVal.value= q ? fmtIn(q.val) : '';
     qVal.placeholder= dd>0.005 ? fmtIn(Math.round(dd*100)/100) : '3,40';
-    $('qDel').hidden=!q; $('qInfo').classList.remove('pz-err');
+    $('qDel').hidden=!q; scordaConflitto();
     const w=quotaMuro;
     $('qInfo').textContent= modoLaser ? 'Punta il laser e premi il pulsante: la misura arriva qui e si salva da sola.'
       : (inScala && !q ? `Nel disegno: ${f2((hor?w.x2-w.x1:w.y2-w.y1)/PPM)} m` : 'Lunghezza del muro in metri, da spigolo a spigolo.');
@@ -1608,7 +1763,7 @@ const Pianta=(function(){
   qVal.addEventListener('keydown', e=>{ if(e.key==='Tab'){ e.preventDefault(); inviaQuota(); } });
   const inviaQuota=()=>{ const f=$('quotaForm'); if(f.requestSubmit) f.requestSubmit(); else f.dispatchEvent(new Event('submit',{cancelable:true})); };
   $('qAltro').addEventListener('click', ()=>{
-    const i=walls.findIndex(w=>quotaPezzo && w.x1===quotaPezzo.x1 && w.y1===quotaMuro.y1 && w.x2===quotaMuro.x2 && w.y2===quotaMuro.y2);
+    const i=walls.findIndex(w=>quotaPezzo && w.x1===quotaPezzo.x1 && w.y1===quotaPezzo.y1 && w.x2===quotaPezzo.x2 && w.y2===quotaPezzo.y2);
     chiudiQuota(); if(i<0) return;
     const w=walls[i], m={x:(w.x1+w.x2)/2, y:(w.y1+w.y2)/2};
     apriPop(i, toScreen(m), m);
@@ -1639,33 +1794,53 @@ const Pianta=(function(){
   }
   if(window.visualViewport) window.visualViewport.addEventListener('resize', ()=>setTimeout(muroInVista, 50));
   function chiudiQuota(){ quotaModal.hidden=true; quotaMuro=null; quotaPezzo=quotaTutto=null; selWall=-1; requestDraw(); }
-  function salvaQuota(val){
+  function salvaQuota(val, togli){
     const w=quotaMuro; if(!w) return chiudiQuota();
     snapshot();
+    (togli||[]).forEach(c=>{
+      if(c.q) quote=quote.filter(q=>q!==c.q);
+      else { const l=locDi(c.loc); if(l){ l[c.d]=0; if(l.auto) l.auto[c.d]=false; } }
+    });
     const hor=w.y1===w.y2, nuova={o:hor?'H':'V', c:hor?w.y1:w.x1, a:hor?w.x1:w.y1, b:hor?w.x2:w.y2, val};
     quote=quote.filter(q=>!(q.o===nuova.o && q.c===nuova.c && q.a===nuova.a && q.b===nuova.b));
-    if(val>0) quote.push(nuova);
+    let opposti=0;
+    if(val>0){
+      // stesso tratto: il lato della stanza segue il muro; il muro opposto si
+      // aggiorna se la differenza è troppa per essere un fuori squadra
+      if(grid) regions.forEach(r=>{
+        const l=r.data && locDi(r.data.locId), s=latiDi(r), d=hor?'L':'W', A=ASSI[d];
+        if(l && s[A.a]===nuova.a && s[A.b]===nuova.b){ l.auto=l.auto||{}; l.auto[d]=true; }
+      });
+      quote.forEach(q=>{ if(q.o===nuova.o && q.a===nuova.a && q.b===nuova.b && Math.abs(q.val-val)>TOLL_MISURE){ q.val=val; opposti++; } });
+      quote.unshift(nuova);
+    }
     if(inScala){ inScala=false; avvisi=[]; }
     chiudiQuota();
-    ricalcola();
-    const compilate= val>0 ? compilaDaQuote() : [];
-    aggiorna();
+    const compilate=aggiorna();
     const tutte=regions.length && regions.every(x=>misurato(x.data));
     if(val>0 && tutte){ setTimeout(mettiInScala, 300); return; }
-    toast(val>0 ? (compilate.length ? `${f2(val)} m · ${compilate.join(', ')}: misure compilate` : (modoLaser ? `${f2(val)} m · tocca il prossimo muro` : 'Misura del muro salvata')) : 'Misura tolta');
+    toast(val>0 ? (compilate.length ? `${f2(val)} m · ${compilate.join(', ')}: misure compilate` : (modoLaser ? `${f2(val)} m · tocca il prossimo muro` : (opposti ? `${f2(val)} m · aggiornato anche il muro opposto` : `${f2(val)} m salvati`))) : 'Misura tolta');
   }
   $('quotaForm').addEventListener('submit', e=>{
     e.preventDefault();
+    qVal.value=misConferma(qVal.value);
     const v=num(qVal.value); if(!v){ toast('Scrivi la lunghezza in metri'); return; }
     const w=quotaMuro, hor=w.y1===w.y2;
     const esc_={o:hor?'H':'V', c:hor?w.y1:w.x1, a:hor?w.x1:w.y1, b:hor?w.x2:w.y2};
     const errore=controllaTratto(hor?'x':'y', esc_.a, esc_.b, v, null, esc_, 'La misura');
-    if(errore){ const i=$('qInfo'); i.textContent=errore; i.classList.add('pz-err'); qVal.focus(); return; }
+    if(errore){ const i=$('qInfo'); i.textContent=errore; i.classList.add('pz-err');
+      togliabili=conflitti(hor?'x':'y', esc_.a, esc_.b, v, esc_).slice(0,3);
+      $('qConf').innerHTML=togliabili.map((c,k)=>`<button type="button" class="pz-chip" data-k="${k}">È giusta ${f2(v)}: togli ${f2(c.val)} m${c.vincoli[0].loc!=null ? ' ('+esc((locDi(c.vincoli[0].loc)||{}).nome||'stanza')+')' : ''}</button>`).join('');
+      $('qConf').hidden=!togliabili.length;
+      qVal.focus(); return; }
     const dubbio=dubbioProporzione(hor?'x':'y', esc_.a, esc_.b, v, null, esc_, 'La misura');
     if(dubbio && !confirm(dubbio)) return;
     salvaQuota(v);
   });
-  qVal.addEventListener('input', ()=>$('qInfo').classList.remove('pz-err'));
+  let togliabili=[];
+  const scordaConflitto=()=>{ $('qInfo').classList.remove('pz-err'); $('qConf').hidden=true; togliabili=[]; };
+  $('qConf').addEventListener('click', e=>{ const b=e.target.closest('[data-k]'), c=b && togliabili[+b.dataset.k]; if(c) salvaQuota(num(qVal.value), c.vincoli); });
+  qVal.addEventListener('input', scordaConflitto);
   $('qDel').addEventListener('click', ()=>salvaQuota(0));
   $('qClose').addEventListener('click', chiudiQuota);
   $('qCancel').addEventListener('click', chiudiQuota);
@@ -1860,7 +2035,7 @@ const Pianta=(function(){
   $('infTipi').innerHTML=Object.keys(TIPI).map(k=>`<button type="button" class="pz-chip" data-t="${k}">${TIPI[k].lbl}</button>`).join('');
   function evidenziaTipo(){ document.querySelectorAll('#infTipi .pz-chip').forEach(c=>c.classList.toggle('on', c.dataset.t===infEdit.f.tipo)); }
   function infoInfisso(){
-    const f=Object.assign({}, infEdit.f, {w:num(iW.value), h:num(iH.value)});
+    const f=Object.assign({}, infEdit.f, {w:numAp(iW.value), h:numAp(iH.value)});
     const lati=latiInfisso(f).map(i=>nomeLocale(regions[i],i));
     const area=f.w*f.h;
     iInfo.textContent = area>0
@@ -1888,7 +2063,7 @@ const Pianta=(function(){
     e.preventDefault();
     if(!infEdit) return;
     const f=infEdit.f;
-    f.w=num(iW.value); f.h=num(iH.value); f.sill=Math.max(0, parseFloat(String(iS.value).replace(',','.'))||0);
+    f.w=numAp(iW.value); f.h=numAp(iH.value); f.sill=numAp(iS.value);
     if(!(f.w>0 && f.h>0)){ toast('Inserisci larghezza e altezza'); return; }
     const w=muroDi(f); if(!w){ toast('Parete non trovata'); chiudiInfisso(); return; }
     // l'apertura deve stare tutta dentro la parete
@@ -1927,7 +2102,7 @@ const Pianta=(function(){
     carica(d); alChiudere=cb||null; aperto=true;
     ov.hidden=false; document.body.style.overflow='hidden';
     chiudiMenu(); chiudiPop(); apriCassetto(false);
-    resize(); ricalcola(); collegaLocali();
+    resize(); aggiornaModello();
     if(walls.length) inquadra(false); else { view={s:1, tx:W/2, ty:H/2}; }
     renderPanel(); etichettaAperture(); bottoniStoria(); requestDraw();
     let help=false; try{ help=localStorage.getItem(KEY_HELP)==='1'; }catch(_){}
@@ -1951,7 +2126,7 @@ const Pianta=(function(){
   // Messa in scala senza aprire il foglio (dal passo Misure del preventivo).
   function scala(d){
     carica(d); alChiudere=null;
-    ricalcola();
+    ricalcola(); migraAuto();
     const esito=scalaCore();
     esporta(); docRef=null;
     return {esito, avvisi:avvisi.slice()};
@@ -1959,16 +2134,19 @@ const Pianta=(function(){
   // Le misure L×W del locale tornano con la pianta? (dal preventivo, senza schermo)
   function controllaLocale(d, locId, L, W){
     if(!d || !d.pianta || !(d.pianta.walls||[]).length) return null;
-    carica(d); alChiudere=null; ricalcola();
+    carica(d); alChiudere=null; ricalcola(); migraAuto();
     const r=regions.find(x=>x.data && x.data.locId===locId);
     const ck=r ? controllaStanza(r, L, W) : {errore:null, dubbio:null};
     docRef=null;
     return ck;
   }
   // Dopo misure inserite dal preventivo: le stanze collegate da misure si compilano.
-  function compila(d){
+  // locId e assi {L,W}: i lati appena scritti nella scheda di quel locale.
+  function compila(d, locId, assi){
     if(!d || !d.pianta || !(d.pianta.walls||[]).length) return [];
-    carica(d); alChiudere=null; ricalcola(); const f=compilaDaQuote(); esporta(); docRef=null;
+    carica(d); alChiudere=null; ricalcola(); migraAuto();
+    const r=assi && regions.find(x=>x.data && x.data.locId===locId); if(r) fissa(r, locDi(locId), assi);
+    const f=aggiornaModello(); esporta(); docRef=null;
     return f;
   }
   // Ricalcola i collegamenti stanze↔locali (es. dopo modifiche nel preventivo).
@@ -1976,5 +2154,7 @@ const Pianta=(function(){
   bottoniStoria();
   return {apri, chiudi, scala, aggiornaDoc, controllaLocale, compila, aperto:()=>aperto,
           _tagliaCode:(ws,max)=>tagliaCode(sistemaPareti(ws), max),   // per i test
-          _suggeriti:()=>suggeriti.map(i=>walls[i]), _totali:()=>totali, _muri:()=>walls};
+          _suggeriti:()=>suggeriti.map(i=>walls[i]), _totali:()=>totali, _muri:()=>walls,
+          // cambia i muri come farebbe il dito, con lo stesso giro di aggiornamento
+          _modifica:(d,...passi)=>{ carica(d); alChiudere=null; aggiornaModello(); passi.forEach(ws=>{ walls=sistemaPareti(ws); aggiornaModello(); }); esporta(); docRef=null; }};
 })();
