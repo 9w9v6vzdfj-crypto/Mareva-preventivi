@@ -793,6 +793,25 @@ prova9('Una stanza sola senza misure: l\'importo si scrive dalla pagina di tutta
   check('Senza internet: tutti i file della pagina sono nella copia salvata', elenco.length > 15 && usati.length > 8 && !mancano.length && !persi.length, JSON.stringify({ mancano, persi }));
 }
 
+// ── Schermata per misurare ──
+prova9('Misurare: da vicino il muro si vede tutto e la pianta non lascia vuoti', sb => {
+  // spazio sullo schermo da 36 a 357, pianta di 9 m, un muro corto a sinistra, in mezzo e a destra
+  const r = run(sb, `[[0,200],[1000,1200],[1960,2160]].map(([a,b])=>{ const s=.25, t=Pianta._daVicino(36,357,0,2160,a,b,(a+b)/2,s); return {muro:[a*s+t,b*s+t], pianta:[t,2160*s+t]}; })`);
+  const intera = run(sb, `(()=>{ const s=.05, t=Pianta._daVicino(36,357,0,2160,0,200,100,s); return [t,2160*s+t]; })()`);      // ci sta tutta: resta in mezzo
+  return { ok: r.every(x => x.muro[0] >= 36 - 1e-6 && x.muro[1] <= 357 + 1e-6 && x.pianta[0] <= 36 + 1e-6 && x.pianta[1] >= 357 - 1e-6) && near(intera[0] - 36, 357 - intera[1]), r, intera };
+});
+prova9('Fascia in alto dell’iPhone: si fa rileggere quando la schermata cambia colore, e solo allora', sb => {
+  const messe = [], passi = [], vista = (id, si) => { sb.document.getElementById(id).hidden = !si; };
+  sb.document.body.appendChild = e => { messe.push(e); e.remove = () => { e.tolta = true; }; }; sb.requestAnimationFrame = f => { passi.push(f); };
+  vista('piantaOv', true); vista('quotaModal', false); vista('v3d', false); vista('firmaOv', false);
+  run(sb, 'tema()'); const altrove = messe.length;                                  // non è un iPhone: niente
+  sb.CSS = { supports: (a) => a === '-webkit-touch-callout' };
+  vista('quotaModal', true); run(sb, 'tema(); tema()'); vista('quotaModal', false); run(sb, 'tema()');
+  while (passi.length) passi.shift()();
+  const colori = messe.map(e => (e.style.cssText.match(/background:(#\w+)/) || [])[1]);
+  return { ok: altrove === 0 && colori.join() === '#15181D,#12469B' && messe.every(e => e.tolta && /position:fixed/.test(e.style.cssText)), altrove, colori, tolte: messe.map(e => !!e.tolta) };
+});
+
 // ── Il link per firmare da lontano (link.js, invio.js, firma.html) ──
 prova9('Link: il cliente vede gli stessi conti del PDF, e niente che non lo riguarda', sb => {
   sb._d = JSON.parse(JSON.stringify(DOC)); Object.assign(sb._d.cliente, { tel: '333 9998887', email: 'mario@esempio.it' });

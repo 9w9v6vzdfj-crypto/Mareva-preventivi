@@ -1312,6 +1312,7 @@ const Pianta=(function(){
       const nome=r.data && r.data.name, larg=(x,f)=>{ ctx.font=f; return ctx.measureText(x).width; }, max=bw-6, F=z=>`600 ${z}px ${TESTO}`;
       const base= bh<48 || bw<84 ? 14 : 16; let fs=nome?base:14, txt=nome || ['Che stanza è?','Nome?','?'].find(x=>larg(x,F(14))<=max) || '?';
       while(fs>11 && larg(txt,F(fs))>max) fs--;
+      if(larg(txt,F(fs))>max && larg(txt,F(10))<=max) fs=10;            // intero e un filo più piccolo, piuttosto che senza l'ultima lettera
       if(larg(txt,F(fs))>max){ while(txt.length>1 && larg(txt+'.',F(fs))>max) txt=txt.slice(0,-1); txt= txt.length>2 ? txt.trim()+'.' : ''; }
       let due=null;
       if(misurato(r.data)) due={txt:f2(calcola(r.data, r).floor)+' m²', font:`500 ${Math.min(base,fs+1)-1}px ${CIFRE}`, col:t.sub};
@@ -1349,7 +1350,7 @@ const Pianta=(function(){
       // un unico tracciato per colore: niente sovrapposizioni, quindi niente righine
       const riempi=(quali, col, al)=>{ ctx.beginPath(); for(const run of grid.runs) if(quali(run.r)) ctx.rect(run.x, run.y, run.w, CELL); ctx.fillStyle=col; ctx.globalAlpha=al; ctx.fill(); ctx.globalAlpha=1; };
       riempi(r=>r>=0 && r!==selRegion, t.lin, notte?.05:.08);
-      if(selRegion>=0) riempi(r=>r===selRegion, t.lin, notte?.16:.26);
+      if(selRegion>=0) riempi(r=>r===selRegion, t.lin, notte?.24:.26);
       // stanze appena chiuse: si accendono e si spengono
       if(flash){
         const k=Math.min(1,(now-flash.t0)/900);
@@ -1630,7 +1631,7 @@ const Pianta=(function(){
   /* ── inquadratura e zoom ── */
   function areaLibera(){
     const box=id=>$(id).getBoundingClientRect(), y0=box('pzTesta').bottom+16;
-    if(!quotaModal.hidden){ const a=box('qTacche').bottom+18, d=quotaModal.querySelector('.mis-pan').getBoundingClientRect().left; return {x0:26, x1:d>W*.4 ? d-22 : W-26, y0:a, y1:Math.max(a+60, box('qNum').top-14)}; }
+    if(!quotaModal.hidden){ const a=box('qTacche').bottom+14, d=quotaModal.querySelector('.mis-pan').getBoundingClientRect().left; return {x0:26, x1:d>W*.4 ? d-22 : W-26, y0:a, y1:Math.max(a+60, box('qNum').top-8)}; }
     const at=box('pzAttrezzi'), lato=at.width>0 && at.width<200 && at.left>W/2, giu=$('pzPiede').querySelector('.pz-conto').getBoundingClientRect().top;
     if(lato && W>H){      // telefono girato: la pianta sta tra i metri quadri e gli attrezzi
       const g=btnGiro.hidden ? null : box('btnGiro');
@@ -1638,8 +1639,8 @@ const Pianta=(function(){
     }
     return {x0:26, x1:lato ? at.left-20 : W-26, y0, y1:Math.max(y0+80, Math.min(giu, H)-14)};
   }
-  function inquadra(anim){
-    if(!walls.length){ view={s:1, tx:W/2, ty:H/2}; requestDraw(); saveSoon(); return; }
+  // Come mettere il foglio perché tutta la pianta stia nello spazio libero.
+  function vistaIntera(){
     let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity;
     for(const w of walls){ x0=Math.min(x0,w.x1); y0=Math.min(y0,w.y1); x1=Math.max(x1,w.x2); y1=Math.max(y1,w.y2); }
     const a=areaLibera();
@@ -1652,15 +1653,23 @@ const Pianta=(function(){
     }
     const bw=Math.max(x1-x0,CELL*4), bh=Math.max(y1-y0,CELL*4);
     const s=Math.max(.03, Math.min(4, Math.min((a.x1-a.x0-20)/bw, (a.y1-a.y0-20)/bh)));
-    const target={s, tx:(a.x0+a.x1)/2-(x0+x1)/2*s, ty:(a.y0+a.y1)/2-(y0+y1)/2*s};
-    if(!anim || matchMedia('(prefers-reduced-motion: reduce)').matches){ view=target; requestDraw(); saveSoon(); return; }
-    const from={...view}, t0=performance.now();
-    (function step(){
+    return {s, tx:(a.x0+a.x1)/2-(x0+x1)/2*s, ty:(a.y0+a.y1)/2-(y0+y1)/2*s, a, b:[x0,y0,x1,y1]};
+  }
+  // Porta il foglio alla vista v, di colpo o scivolando. Un'altra inquadratura, o un dito sul foglio, chiude il movimento in corso.
+  let volo=null;                      // la vista d'arrivo, finché il foglio si muove
+  const atterra=()=>{ if(volo){ view=volo; volo=null; } };
+  function vai(v, anim){
+    const fine={s:v.s, tx:v.tx, ty:v.ty};
+    if(!anim || !ctx || matchMedia('(prefers-reduced-motion: reduce)').matches){ volo=null; view=fine; requestDraw(); saveSoon(); return; }
+    const da={...view}, t0=performance.now(); volo=fine;
+    (function passo(){
+      if(volo!==fine) return;
       const k=Math.min(1,(performance.now()-t0)/260), e=1-Math.pow(1-k,3);
-      view={s:from.s+(target.s-from.s)*e, tx:from.tx+(target.tx-from.tx)*e, ty:from.ty+(target.ty-from.ty)*e};
-      draw(); if(k<1) requestAnimationFrame(step); else saveSoon();
+      if(k===1) atterra(); else view={s:da.s+(fine.s-da.s)*e, tx:da.tx+(fine.tx-da.tx)*e, ty:da.ty+(fine.ty-da.ty)*e};
+      draw(); if(k<1) requestAnimationFrame(passo); else saveSoon();
     })();
   }
+  const inquadra=anim=>vai(walls.length ? vistaIntera() : {s:1, tx:W/2, ty:H/2}, anim && walls.length>0);
   function zoomAt(p, f){
     const s=Math.max(.03, Math.min(8, view.s*f)); f=s/view.s;
     view={s, tx:p.x-(p.x-view.tx)*f, ty:p.y-(p.y-view.ty)*f};
@@ -1674,7 +1683,7 @@ const Pianta=(function(){
   cv.addEventListener('pointerdown', e=>{
     if(!modal.hidden || !helpModal.hidden) return;
     if(!pop.hidden){ chiudiPop(); return; }   // il primo tocco chiude solo il menu del muro
-    chiudiNomi();
+    chiudiNomi(); atterra();
     try{ cv.setPointerCapture(e.pointerId); }catch(_){}
     const p=sp(e);
     ptrs.set(e.pointerId, p);
@@ -1920,7 +1929,7 @@ const Pianta=(function(){
     e.preventDefault();
     if(!modal.hidden) return;
     const f= e.ctrlKey ? Math.exp(-e.deltaY*.01) : Math.exp(-e.deltaY*.0015);
-    zoomAt(sp(e), f); requestDraw(); saveSoon();
+    atterra(); zoomAt(sp(e), f); requestDraw(); saveSoon();
   }, {passive:false});
 
   /* ── un tocco: porta/finestra → la modifica; muro → menu del muro; stanza → misure ── */
@@ -2098,10 +2107,11 @@ const Pianta=(function(){
   }
   let qNota='';
   $('qTratto').addEventListener('click', e=>{ const b=e.target.closest('button'); if(!b || !quotaPezzo) return; sceltaTratto(b.dataset.t==='tutto'); qFresco=true; ascolta(); });
-  // il numero grande si stringe se è lungo; senza numero il tasto OK resta spento
+  // la casella è larga quanto il numero (col laser, dove è enorme, quello lungo si stringe); senza numero il tasto OK resta spento
+  const NUMERO="200 100px 'Saira', system-ui, sans-serif";
   function aggNum(){
     const v=qVal.value||qVal.placeholder||''; $('qNum').classList.toggle('lungo', v.replace(',','').length>3); $('qSalva').classList.toggle('fermo', !qVal.value);
-    if(ctx && qVal.style){ ctx.save(); ctx.font="200 100px 'Saira', system-ui, sans-serif"; qVal.style.width=(ctx.measureText(v.replace(/\d/g,'0')).width/100-(v.length*.04)+.12).toFixed(2)+'em'; ctx.restore(); }   // cifre tutte larghe uguali: l'1 occupa quanto lo 0
+    if(ctx && qVal.style){ ctx.save(); ctx.font=NUMERO; qVal.style.width=(ctx.measureText(v.replace(/\d/g,'0')).width/100-(v.length*.04)+.12).toFixed(2)+'em'; ctx.restore(); }   // cifre tutte larghe uguali: l'1 occupa quanto lo 0
   }
 
   /* ── MISURE COL LASER ──
@@ -2175,22 +2185,28 @@ const Pianta=(function(){
     quotaPezzo=quotaTutto=w; selWall=-1; $('qTratto').hidden=true; $('qAltro').hidden=true;
     sceltaTratto(false); testiQuota(diChi(w), ''); mostraQuota();
   }
-  // Tutta la pianta tra l'intestazione e il numero; se il muro resterebbe un trattino, ci si avvicina.
-  function inquadraMuro(){
-    if(quotaModal.hidden || quotaModal.classList.contains('laser')) return;
-    if(!vistaPrima) vistaPrima={da:{...view}};
-    inquadra(false);
-    const w=quotaMuro; if(w){
-      const l=Math.hypot(w.x2-w.x1,w.y2-w.y1), a=areaLibera(), k=Math.min(40/(l*view.s), 2.5);
-      if(k>1){ const s=view.s*k; view={s, tx:(a.x0+a.x1)/2-(w.x1+w.x2)/2*s, ty:(a.y0+a.y1)/2-(w.y1+w.y2)/2*s}; }
+  // Una direzione della vista da vicino: p0-p1 lo spazio sullo schermo, b0-b1 la pianta, w0-w1 il muro, c cosa sta in mezzo.
+  // La pianta non lascia vuoto da una parte se dall'altra continua; il muro si vede sempre tutto.
+  function daVicino(p0,p1,b0,b1,w0,w1,c,s){
+    const tra=(lo,hi,x)=> lo>hi ? (lo+hi)/2 : Math.max(lo,Math.min(hi,x));
+    return tra(p0-w0*s, p1-w1*s, tra(p1-b1*s, p0-b0*s, (p0+p1)/2-c*s));
+  }
+  // Tutta la pianta tra l'intestazione e il numero; se il muro resterebbe un trattino ci si avvicina, con la sua stanza in mezzo.
+  function inquadraMuro(anim){
+    if(quotaModal.hidden || quotaModal.classList.contains('laser') || !walls.length) return;
+    atterra(); if(!vistaPrima) vistaPrima={da:{...view}};
+    const v=vistaIntera(), w=quotaMuro, l=w ? Math.hypot(w.x2-w.x1,w.y2-w.y1)*v.s : 0;
+    if(w && l<40){
+      const a=v.a, b=v.b, s=v.s*Math.min(60/l, 2.5), r=regions[selRegion], t=r ? latiDi(r) : {xa:w.x1, xb:w.x2, ya:w.y1, yb:w.y2};
+      v.s=s; v.tx=daVicino(a.x0+10, a.x1-10, b[0], b[2], w.x1, w.x2, (t.xa+t.xb)/2, s); v.ty=daVicino(a.y0+10, a.y1-10, b[1], b[3], w.y1, w.y2, (t.ya+t.yb)/2, s);
     }
-    vistaPrima.a={...view}; requestDraw();
+    vistaPrima.a={s:v.s, tx:v.tx, ty:v.ty}; vai(v, anim===true);
   }
   if(window.visualViewport) window.visualViewport.addEventListener('resize', ()=>setTimeout(inquadraMuro, 50));
   function chiudiQuota(){
     quotaMuro=null; quotaPezzo=quotaTutto=null; selWall=-1; selRegion=-1; vedoMisura=false; clearTimeout(rafficaT);
     if(giro){ requestDraw(); return; }                // il giro continua: lo schermo resta, e il laser resta in ascolto
-    quotaModal.hidden=true; ov.classList.remove('notte'); tema();
+    quotaModal.hidden=true; ov.classList.remove('notte'); tema(); atterra();
     if(vistaPrima){ const a=vistaPrima.a; if(!a || view.tx===a.tx && view.ty===a.ty && view.s===a.s) view=vistaPrima.da; vistaPrima=null; }
     requestDraw();
   }
@@ -2235,7 +2251,7 @@ const Pianta=(function(){
   function mostraQuota(){
     rafficaInizio=0; clearTimeout(rafficaT); qFresco=true; aMano=false; vedoMisura=false; $('qScena').classList.remove('visto');
     if(quotaModal.hidden){ quotaModal.hidden=false; ov.classList.add('notte'); tema(); }
-    aspettoMisura(); inquadraMuro(); ascolta(); requestDraw();
+    aspettoMisura(); inquadraMuro(true); ascolta(); requestDraw();
   }
   /* tastiera grande: niente tastiera del telefono, il disegno resta visibile */
   let qFresco=true;                                 // la prima cifra sostituisce il valore proposto
@@ -2646,8 +2662,8 @@ const Pianta=(function(){
     resize(); aggiornaModello(); prendi('muro'); testa();
     if(walls.length) inquadra(false); else { view={s:1, tx:W/2, ty:H/2}; }
     bottoniStoria(); tema(); requestDraw();
-    // le scritte sul foglio si rifanno appena i caratteri ci sono
-    if(document.fonts && document.fonts.load) Promise.all([`600 17px ${CIFRE}`,`500 15px ${CIFRE}`,`600 16px ${TESTO}`].map(f=>document.fonts.load(f))).then(requestDraw, ()=>{});
+    // le scritte sul foglio, e il numero grande della misura, si rifanno appena i caratteri ci sono
+    if(document.fonts && document.fonts.load) Promise.all([`600 17px ${CIFRE}`,`500 15px ${CIFRE}`,`600 16px ${TESTO}`,NUMERO].map(f=>document.fonts.load(f))).then(()=>{ requestDraw(); if(!quotaModal.hidden){ aggNum(); inquadraMuro(); } }, ()=>{});
     if(conGiro && daFare.length){ avviaGiro(); return; }
     if(daCollegare().length) toast('Disegna le stanze: quando una si chiude, scegli quale è', 4500);
   }
@@ -2695,7 +2711,7 @@ const Pianta=(function(){
   bottoniStoria();
   return {apri, chiudi, testa, ridisegna:()=>{ if(aperto) requestDraw(); }, scala, aggiornaDoc, controllaLocale, compila, aperto:()=>aperto,
           _tagliaCode:(ws,max)=>tagliaCode(sistemaPareti(ws), max),   // per i test
-          _schermo:(x,y)=>toScreen({x,y}), _infissi:()=>infissi,
+          _schermo:(x,y)=>toScreen({x,y}), _infissi:()=>infissi, _daVicino:daVicino,
           _taglio:(a,b)=>()=>{ const t=taglioDa(a,b,CELL*2); if(t) aggiungiTaglio(t); },
           _sposta:(i,c)=>()=>{ avviaSpostaMuro({muro:walls[i], p0:{x:0,y:0}}); const m=spostaMuro; muoviMuro(m, Math.max(m.lo,Math.min(m.hi,c))); spostaMuro=null; spans=null; },
           _suggeriti:()=>suggeriti.map(i=>walls[i]), _totali:()=>totali, _dedotte:()=>dedotte, _daMisurare:d=>{ carica(d); ricalcola(); return lungoIlGiro().map(t=>({o:t.o,c:t.c,a:t.a,b:t.b,loc:t.r.data&&t.r.data.locId})); }, _muri:()=>walls,

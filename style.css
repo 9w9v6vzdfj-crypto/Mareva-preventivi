@@ -621,6 +621,7 @@ body.sole .pz-toast{box-shadow:0 4px 18px rgba(5,16,40,.3)}
 .pz-help b{color:var(--ink);font-weight:600}
 /* vista 3D */
 #v3d{position:absolute;inset:0;z-index:30;background:var(--carta3d);color:var(--ink)}
+#piantaOv:has(>#v3d:not([hidden])){background-color:var(--carta3d)}
 #v3d .q-testa{position:absolute;left:0;right:0;top:0;--q-sub:#45526A;pointer-events:none}
 #v3d .q-testa>*{pointer-events:auto}
 #v3dCanvas{position:absolute;inset:0}
@@ -637,10 +638,8 @@ body.sole .pz-toast{box-shadow:0 4px 18px rgba(5,16,40,.3)}
 .mis-tacche i.fatta{background:#F3F5F8}
 .mis-tacche i.ora{background:var(--rosso)}
 .mis-vuoto{flex:1;min-height:0}
-.mis-num{flex:none;display:flex;align-items:baseline;justify-content:center;gap:8px;padding:0 16px;font:300 34px/1 var(--f-num);background:linear-gradient(rgba(21,24,29,0),var(--notte) 26%)}
-.mis-num input{flex:none;width:2.4em;border:none;background:none;outline:none;padding:0;color:inherit;text-align:center;font:200 var(--n-alto,clamp(58px,13vh,124px))/1 var(--f-num);letter-spacing:-.04em;font-variant-numeric:tabular-nums;caret-color:var(--rosso)}
-
-.mis-num.lungo input{font-size:calc(var(--n-alto,clamp(58px,13vh,124px))*.8)}
+.mis-num{flex:none;display:flex;align-items:baseline;justify-content:center;gap:8px;padding:0 16px;font:300 34px/1 var(--f-num)}
+.mis-num input{flex:none;width:2.4em;border:none;background:none;outline:none;padding:0;color:inherit;text-align:center;font:200 var(--n-alto)/1 var(--f-num);letter-spacing:-.04em;font-variant-numeric:tabular-nums;caret-color:transparent}
 .mis-num input::placeholder{color:#F3F5F8;opacity:.38}
 .mis-scheda{flex:none;display:flex;align-items:center;gap:16px;background:var(--notte)}
 .mis-scheda>div:last-child{flex:1;min-width:0}
@@ -651,11 +650,11 @@ body.sole .pz-toast{box-shadow:0 4px 18px rgba(5,16,40,.3)}
 .mis-mini{display:none}
 .mis-scena{display:none}
 .mis-pan{flex:none;padding:12px 16px max(8px,var(--giu))}
-.mis-pan .ico{width:28px;height:28px}
-.mis-tasti{display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) 84px;gap:8px;--h:clamp(44px,7.4vh,64px)}
-.mis-tasti button{height:var(--h);display:grid;place-items:center;border-radius:14px;background:var(--notte3);color:#F3F5F8;font:500 30px/1 var(--f-cifre);-webkit-user-select:none;user-select:none}
+.mis-pan .ico{width:27px;height:27px}
+.mis-tasti{display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) 84px;gap:8px;--h:clamp(44px,calc(var(--vv-h,100vh)*.069),60px)}
+.mis-tasti button{height:var(--h);display:grid;place-items:center;border-radius:14px;background:var(--notte3);color:#F3F5F8;font:500 28px/1 var(--f-cifre);-webkit-user-select:none;user-select:none}
 .mis-tasti button:active{background:#4A5461}
-.mis-tasti .mis-ok{grid-column:4;grid-row:1/span 4;height:auto;background:var(--rosso);color:var(--su-rosso);font:700 24px/1 var(--f-testo)}
+.mis-tasti .mis-ok{grid-column:4;grid-row:1/span 4;height:auto;background:var(--rosso);color:var(--su-rosso);font:700 23px/1 var(--f-testo)}
 .mis-tasti .mis-ok:active{background:#D9362C}
 .mis-ok.fermo{opacity:.45}
 .mis-las{display:none}
@@ -667,18 +666,23 @@ body.sole .pz-toast{box-shadow:0 4px 18px rgba(5,16,40,.3)}
 .mis-seg button.on{background:#F3F5F8;color:var(--ink)}
 .mis-conf{display:flex;flex-wrap:wrap;gap:7px;margin-bottom:10px}
 .mis-conf button{min-height:42px;padding:6px 13px;border-radius:21px;background:var(--notte3);color:#F3F5F8;font-size:15px;font-weight:500;text-align:left}
-/* con i tasti: pannello scuro in fondo */
-.mis:not(.laser) .mis-scheda{border-radius:22px 22px 0 0;background:var(--notte2);padding:14px 18px 0}
-.mis:not(.laser) .mis-pan{background:var(--notte2)}
-.mis:not(.laser) .mis-num{padding-bottom:8px}
+/* con i tasti: pannello scuro in fondo. Lo spazio serve alla pianta: il numero occupa solo l'altezza delle cifre
+   (la casella attorno è alta una volta e mezza, i margini in negativo la stringono). Le altezze si contano su --vv-h:
+   sull'iPhone, con l'app nella schermata Home, 100vh è più alto della pagina. */
+.mis:not(.laser) .mis-scheda{border-radius:22px 22px 0 0;background:var(--notte2);padding:13px 18px 0}
+.mis:not(.laser) .mis-pan{background:var(--notte2);padding-top:11px;padding-bottom:max(8px,calc(var(--giu) - 14px))}
+.mis:not(.laser) .mis-num{--n-alto:clamp(48px,calc(var(--vv-h,100vh)*.092),92px);gap:7px;font-size:calc(var(--n-alto)*.36);background:var(--notte);box-shadow:0 22px 0 var(--notte)}
+.mis:not(.laser) .mis-num input{height:1.58em;margin:-.36em 0 -.28em;pointer-events:none}
+.mis:not(.laser) .mis-num::before{content:"";position:absolute;left:0;right:0;bottom:100%;height:14px;background:linear-gradient(rgba(21,24,29,0),var(--notte));pointer-events:none}
 /* col laser: la stanza in prospettiva e il pulsante che ascolta */
 .mis.laser{background:var(--notte);pointer-events:auto}
-.mis.laser .mis-testa,.mis.laser .mis-num{background:none}
+.mis.laser .mis-testa{background:none}
 .mis.laser .mis-scena{display:block;position:absolute;left:0;right:0;top:calc(var(--su) + 40px);height:min(62%,520px)}
 .mis-scena svg{display:block;width:100%;height:100%}
 .mis-scena .rg{opacity:0;transition:opacity .25s}
 .mis-scena.lungo.visto .rg-v,.mis-scena.orizz.visto .rg-h{opacity:1}
 .mis.laser .mis-num{--n-alto:clamp(84px,16vh,128px)}
+.mis.laser .mis-num.lungo input{font-size:calc(var(--n-alto)*.8)}
 .mis.laser .mis-scheda{margin:4px 16px 0;padding:13px;border-radius:18px;background:var(--notte2);min-height:112px}
 .mis.laser .mis-scheda h2{font-size:22px}
 .mis.laser .mis-mini{display:block;flex:none;width:92px;height:96px}
@@ -693,6 +697,7 @@ body.sole .pz-toast{box-shadow:0 4px 18px rgba(5,16,40,.3)}
 .mis-las .mis-occhio.pronto i{animation:ascolta 1.8s ease-in-out infinite}
 @keyframes ascolta{50%{box-shadow:0 0 0 4px #F3F5F8,0 0 0 13px rgba(255,69,58,.28)}}
 @media (max-height:619px){.mis-scheda h2{font-size:17px}.mis-scheda p{font-size:14px}.mis-piede button{min-height:38px}}
+@media (max-width:349px){.mis-seg button{font-size:14px}}
 /* quando c'è una domanda, sui telefoni bassi le risposte prendono il posto dei tasti sotto */
 @media (max-height:700px){.mis-conf:not([hidden])~.mis-piede{display:none}}
 /* telefono girato di lato: a sinistra la pianta e il numero, a destra i tasti */
@@ -704,8 +709,10 @@ body.sole .pz-toast{box-shadow:0 4px 18px rgba(5,16,40,.3)}
   .mis-num{grid-area:4/1/span 2/auto;padding-left:calc(16px + var(--sx))}
   .mis-scheda{grid-area:1/2/span 2/auto}
   .mis-pan{grid-area:3/2/span 3/auto;overflow-y:auto;padding-right:calc(16px + var(--dx))}
-  .mis-tasti{--h:clamp(38px,calc((100vh - 176px)/4),60px)}
+  .mis-tasti{--h:clamp(38px,calc((var(--vv-h,100vh) - 176px)/4),60px)}
+  .mis-seg:not([hidden])~.mis-tasti{--h:clamp(38px,calc((var(--vv-h,100vh) - 210px)/4),60px)}
   .mis:not(.laser) .mis-scheda{border-radius:0;padding-top:12px}
+  .mis:not(.laser) .mis-num{padding-bottom:max(6px,calc(var(--giu) - 6px));box-shadow:none}
   .mis.laser .mis-num{grid-area:4/1}
   .mis.laser .mis-scheda{grid-area:5/1;margin:4px 0 max(12px,var(--giu)) calc(16px + var(--sx));min-height:0;padding:10px 12px}
   .mis.laser .mis-mini{width:64px;height:68px}

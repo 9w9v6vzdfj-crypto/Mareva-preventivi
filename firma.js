@@ -67,7 +67,7 @@ const Firma=(()=>{
   /* ── la pagina ── */
   function mostra(html, colore){
     const e=el(), t=document.getElementById('wzToast'); if(t) t.style.display='none';      // l'avviso di prima non copre i tasti
-    e.innerHTML=html; e.dataset.tema=colore; e.hidden=false; e.scrollTop=0;
+    e.innerHTML=html; e.dataset.tema=e.style.backgroundColor=colore; e.hidden=false; e.scrollTop=0;
     document.body.style.overflow='hidden'; tema();
     if(!e._f){ e._f=true; e.addEventListener('click', clic); ascolta(e); }
   }
