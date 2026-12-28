@@ -1,14 +1,16 @@
 // Cache-busting: cambia questo nome ad ogni rilascio per forzare l'aggiornamento.
-const CACHE = 'facile-preventivo-v54';
+const CACHE = 'facile-preventivo-v55';
 const ASSETS = [
   './',
   './index.html',
   './style.css',
+  './link.js',
   './app.js',
   './foto.js',
   './firma.js',
   './preventivo.js',
   './pianta.js',
+  './invio.js',
   './font/inter.woff2',
   './font/saira-200.woff2',
   './font/saira-300.woff2',
@@ -50,6 +52,9 @@ self.addEventListener('message', e => {
   if (e.data === 'skipWaiting') self.skipWaiting();
 });
 
+const pulito = u => u.split(/[?#]/)[0];
+const sonoApp = u => { const p = pulito(u); return p.endsWith('/') || p.endsWith('/index.html'); };
+
 self.addEventListener('fetch', e => {
   const req = e.request;
   if (req.method !== 'GET') return;
@@ -59,14 +64,16 @@ self.addEventListener('fetch', e => {
   if (req.mode === 'navigate') {
     e.respondWith(
       fetch(req, {cache:'no-cache'}).then(res => {
-        // Cachiamo solo risposte OK: prima una 404/500 con HTML di errore
-        // veniva cachata come index.html, mostrando pagine di errore offline.
+        // Cachiamo solo risposte OK (mai una pagina di errore), ognuna col suo nome:
+        // l'app è la cartella o index.html; privacy, termini e la pagina del cliente
+        // non devono finire al suo posto.
         if(res.ok){
           const clone = res.clone();
-          caches.open(CACHE).then(c => c.put('./index.html', clone));
+          caches.open(CACHE).then(c => c.put(sonoApp(req.url) ? './index.html' : pulito(req.url), clone));
         }
         return res;
-      }).catch(() => caches.match(req).then(r => r || caches.match('./index.html')))
+      }).catch(() => sonoApp(req.url) ? caches.match('./index.html')
+        : caches.match(pulito(req.url)).then(r => r || Response.error()))
     );
     return;
   }

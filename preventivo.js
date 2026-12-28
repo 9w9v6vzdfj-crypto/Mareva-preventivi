@@ -8,7 +8,7 @@
 //    cliente:{nome,tel,email,indirizzo},
 //    locali:[{id,nome,L,W,H, lav:{id:true}, imp:{el:{on,p,nota},id:{…}},
 //             inf:[{tipo,lung,alt,ante,apr,prezzo}], man:[{nome,q,u,p}], note}],
-//    prezzi:{idLavoro:€} (un locale può avere i suoi: l.prezzi), sconto, iva, validita, totale,
+//    prezzi:{idLavoro:€, miei:[{id,nome,su}]} (un locale può avere i suoi: l.prezzi), sconto, iva, validita, totale,
 //    firma:{t,nome,il,tot} (firma.js: solo se il cliente ha firmato sul telefono)}
 // ══════════════════════════════════════════════════════════
 
@@ -27,8 +27,20 @@ const LAVORI_STD=[
   {id:'rv', nome:'Posa rivestimento',        su:'rivestimento', solo:true}
 ];
 const LAVORI_COMUNI=LAVORI_STD.filter(x=>!x.solo);
-const umLav=x=> x.su==='corpo' ? 'a corpo' : (x.su==='battiscopa' ? 'ml' : 'm²');
-const euLav=x=> x.su==='corpo' ? '€ a corpo' : (x.su==='battiscopa' ? '€ al ml' : '€ al m²');
+const aMetri=x=>x.su==='battiscopa' || x.su==='perimetro';
+const umLav=x=> x.su==='corpo' ? 'a corpo' : (aMetri(x) ? 'ml' : 'm²');
+const euLav=x=> x.su==='corpo' ? '€ a corpo' : (aMetri(x) ? '€ al ml' : '€ al m²');
+/* ── lavori scritti dall'impresa ──
+   prezzi.miei: stanno insieme ai prezzi, così valgono dove valgono loro (un preventivo,
+   il listino), e l'app li conta dalle misure come quelli dell'elenco. Quelli che si
+   contano a mano (a corpo, pezzi, ore…) sono voci: l.man in una stanza, d.cantiere per la casa. */
+const CONTA_APP=['pavimento','pareti','soffitto','battiscopa','perimetro'];
+const eMio=id=>/^m[a-z0-9]{5,20}$/.test(id);
+const mieiPuliti=a=>(Array.isArray(a)?a:[]).filter(x=>x && eMio(x.id) && CONTA_APP.includes(x.su) && String(x.nome||'').trim()).slice(0,60).map(x=>({id:String(x.id), nome:String(x.nome).trim().slice(0,90), su:x.su}));
+// quelli che si contano a mano, tenuti ne "I miei prezzi": {id,nome,u}
+const manoPulite=a=>(Array.isArray(a)?a:[]).filter(x=>x && eMio(x.id) && UNITA.includes(x.u) && String(x.nome||'').trim()).slice(0,60).map(x=>({id:String(x.id), nome:String(x.nome).trim().slice(0,90), u:x.u}));
+const mieiLav=p=>(p && Array.isArray(p.miei)) ? p.miei.filter(x=>x && x.id) : [];
+const tuttiLav=p=>LAVORI_STD.concat(mieiLav(p));
 // Voci per tutto il cantiere (una volta sola, non per locale)
 const VOCI_CANTIERE=[
   {nome:'Smaltimento macerie', p:250},
@@ -39,7 +51,7 @@ const VOCI_CANTIERE=[
   {nome:'Pratiche edilizie (CILA)', p:0}
 ];
 const PREZZI_BASE={dp:12, ms:18, pp:30, ir:22, tp:6.5, ts:7, cs:35, bt:8, dr:15, rv:35, sm:250};
-const SU_LBL={pareti:'m² di pareti', soffitto:'m² di soffitto', pavimento:'m² di pavimento', battiscopa:'ml di battiscopa', rivestimento:'m² di rivestimento', corpo:'a corpo'};
+const SU_LBL={pareti:'m² di pareti', soffitto:'m² di soffitto', pavimento:'m² di pavimento', battiscopa:'ml di battiscopa', perimetro:'ml di perimetro', rivestimento:'m² di rivestimento', corpo:'a corpo'};
 const IMPIANTI=[
   {id:'el', nome:'Impianto elettrico', es:'es. 6 punti luce, 4 prese, 1 punto TV'},
   {id:'id', nome:'Impianto idraulico', es:'es. 5 punti acqua, spostamento scarichi'}
@@ -50,7 +62,7 @@ const TIPI_INF={
   porta:         {lbl:'Porta interna', lung:800,  alt:2100, ante:1, prezzo:380}
 };
 const APR={battente:'Battente', ribalta:'Anta-ribalta', scorrevole:'Scorrevole', fissa:'Fissa'};
-const UNITA=['m²','ml','pz','a corpo'];
+const UNITA=['m²','ml','pz','ore','a corpo'];
 const NOMI_LOCALI=['Soggiorno','Cucina','Camera','Cameretta','Bagno','Corridoio','Ingresso','Ripostiglio','Studio','Lavanderia'];
 const H_BASE=2.7, H_RIV=2;      // altezza delle pareti; altezza del rivestimento (bagni)
 const PAGAMENTI=['30% all\'accordo, 40% a metà lavori, 30% a fine lavori','50% all\'accordo, 50% a fine lavori','Saldo a fine lavori'];
@@ -65,12 +77,14 @@ function prDec(v, migliaia){
   const n=parseFloat(t); return Number.isFinite(n)&&n>0?n:0;
 }
 const prNum=v=>prDec(v, true);       // importi e quantità
-// Misure in metri: qui il punto è sempre decimale (il laser manda "4.255") e un
-// intero da 100 in su è in centimetri (340 → 3,40 m).
-function misNum(v){ const n=prDec(v); return n>=100 && /^\s*\d+\s*$/.test(String(v)) ? n/100 : n; }
-// Da 20 a 99 senza virgola può essere l'uno o l'altro: si chiede.
+// Misure in metri: qui il punto è sempre decimale (il laser manda "4.255"); un intero
+// di tre cifre è in centimetri (340 → 3,40 m), da quattro in su in millimetri (3400 → 3,40 m).
+function misNum(v){ const n=prDec(v); return n>=100 && /^\s*\d+\s*$/.test(String(v)) ? n/(n>=1000?1000:100) : n; }
+// Da 20 a 99, e da 1000 a 1999, senza virgola può essere l'uno o l'altro: si chiede.
+const misDubbia=v=>{ const n=/^\s*\d+\s*$/.test(String(v)) ? prDec(v) : 0; return n>=20&&n<100 ? [n,'centimetri',n/100,'metri',n] : (n>=1000&&n<2000 ? [n,'millimetri',n/1000,'centimetri',n/100] : null); };
 function misConferma(v){
-  const n=prDec(v);
+  const n=prDec(v), d=misDubbia(v);
+  if(d && n>=1000) return confirm(`Hai scritto ${n}. Sono millimetri, cioè ${prF2(d[2])} m?\n\nOK = ${prF2(d[2])} m\nAnnulla = ${prF2(d[4])} m`) ? prIn(d[2]) : prIn(d[4]);
   if(n>=20 && n<100 && /^\s*\d+\s*$/.test(String(v)) && confirm(`Hai scritto ${n}. Sono centimetri, cioè ${prF2(n/100)} m?\n\nOK = ${n} centimetri\nAnnulla = ${n} metri`)) return prIn(n/100);
   return v;
 }
@@ -85,8 +99,9 @@ function nuovoLocale(id, nome){ return {id, nome:nome||'', L:0, W:0, H:H_BASE, l
 function nuovoInfisso(tipo){ const d=TIPI_INF[tipo]||TIPI_INF.finestra; return {tipo:TIPI_INF[tipo]?tipo:'finestra', lung:d.lung, alt:d.alt, ante:d.ante, apr:'battente', prezzo:d.prezzo}; }
 // Prezzi proposti: quelli base, sostituiti da quelli del listino dell'impresa.
 function prezziListino(){
-  const l=Store.loadListino(), p=Object.assign({}, PREZZI_BASE);
-  LAVORI_STD.forEach(x=>{ if(Number.isFinite(l[x.id])) p[x.id]=l[x.id]; });
+  const l=Store.loadListino(), p=Object.assign({}, PREZZI_BASE), m=mieiPuliti(l.miei);
+  if(m.length) p.miei=m;
+  tuttiLav(p).forEach(x=>{ if(Number.isFinite(l[x.id])) p[x.id]=l[x.id]; });
   return p;
 }
 // Un locale nuovo riceve i lavori scelti "in tutti i locali".
@@ -102,11 +117,20 @@ function altezzaUnica(d, h){
 const preventiviRecenti=()=>(typeof preventivi!=='undefined' ? preventivi : []).filter(p=>p && p.v===2).sort((a,b)=>(b.mod||0)-(a.mod||0));
 // Lavorazioni scritte a mano: nome, unità e ultimo prezzo usato.
 function vociRicordate(dove){
-  const m=new Map();
+  const m=new Map(), li=Store.loadListino();
+  manoPulite(li.mano).forEach(x=>m.set(x.nome.toLowerCase(), {nome:x.nome, u:x.u, p:prNum(li[x.id])}));
   preventiviRecenti().forEach(p=>{
     const righe= dove==='cantiere' ? (p.cantiere||[]) : (p.locali||[]).flatMap(l=>l.man||[]);
     righe.forEach(x=>{ const n=String((x||{}).nome||'').trim(), k=n.toLowerCase(); if(n && prNum(x.p) && !m.has(k)) m.set(k, {nome:n, u:x.u||'a corpo', p:prNum(x.p)}); });
   });
+  return [...m.values()];
+}
+// Lavori scritti altrove e contati dall'app, col loro ultimo prezzo: quelli che qui non ci sono.
+function mieiRicordati(){
+  const qui=new Set(tuttiLav(doc.prezzi).flatMap(x=>[x.id, x.nome.toLowerCase()])), m=new Map(), li=prezziListino();
+  const metti=(x,p)=>{ const k=x.nome.toLowerCase(); if(!qui.has(x.id) && !qui.has(k) && !m.has(k)) m.set(k, {id:x.id, nome:x.nome, su:x.su, p:prNum(p)}); };
+  mieiLav(li).forEach(x=>metti(x, li[x.id]));
+  preventiviRecenti().forEach(p=>{ const z=p.prezzi||{}; mieiPuliti(z.miei).forEach(x=>metti(x, z[x.id])); });
   return [...m.values()];
 }
 function clientiRicordati(testo){
@@ -128,6 +152,7 @@ function nuovoDoc(){
 function normalizzaDoc(d){
   d.cliente=Object.assign({nome:'',tel:'',email:'',indirizzo:''}, d.cliente||{});
   d.prezzi=Object.assign({}, PREZZI_BASE, d.prezzi||{});
+  if(d.prezzi.miei!==undefined){ const m=mieiPuliti(d.prezzi.miei); if(m.length) d.prezzi.miei=m; else delete d.prezzi.miei; }
   d.tutti={lav:Object.assign({}, ((d.tutti||{}).lav)||{})};
   d.cantiere=(Array.isArray(d.cantiere)?d.cantiere:[]).map(x=>Object.assign({nome:'',q:1,u:'a corpo',p:0}, x||{}));
   // smaltimento macerie: prima era un lavoro per locale, ora è una voce del cantiere
@@ -149,6 +174,7 @@ function normalizzaDoc(d){
     return n;
   });
   d.fotoPdf=d.fotoPdf===true;
+  if(d.link!==undefined){ const k=typeof Invio!=='undefined' ? Invio.pulisci(d.link) : null; if(k) d.link=k; else delete d.link; }
   if(d.firma!==undefined){ const f=typeof Firma!=='undefined' ? Firma.valida(d.firma) : null; if(f) d.firma=f; else delete d.firma; }
   if(!Number.isFinite(d.sconto)) d.sconto=prNum(d.sconto);
   if(!Number.isFinite(d.iva)) d.iva=22;
@@ -182,8 +208,8 @@ function qLav(l, x, s){
 const haPrezzoSuo=(l,id)=>Number.isFinite((l.prezzi||{})[id]);
 const prezzoLav=(l,id,prezzi)=>haPrezzoSuo(l,id) ? l.prezzi[id] : prNum(prezzi[id]);
 // Lavori spuntati in un locale senza misure e senza importo a corpo: non entrano nel totale.
-const lavSenzaImporto=l=> locMisurato(l) ? [] : LAVORI_STD.filter(x=>x.su!=='corpo' && (l.lav||{})[x.id] && !prNum((l.corpo||{})[x.id])).map(x=>x.nome);
-const docSenzaImporto=d=>(d.locali||[]).map(l=>({id:l.id, nome:l.nome||'Senza nome', lavori:lavSenzaImporto(l)})).filter(x=>x.lavori.length);
+const lavSenzaImporto=(l,prezzi)=> locMisurato(l) ? [] : tuttiLav(prezzi).filter(x=>x.su!=='corpo' && (l.lav||{})[x.id] && !prNum((l.corpo||{})[x.id])).map(x=>x.nome);
+const docSenzaImporto=d=>(d.locali||[]).map(l=>({id:l.id, nome:l.nome||'Senza nome', lavori:lavSenzaImporto(l, d.prezzi)})).filter(x=>x.lavori.length);
 // Tutto quello che conviene guardare prima di dare il preventivo al cliente.
 // Ogni voce: {id del locale (o null), nome, testo}
 function docControlli(d){
@@ -191,15 +217,15 @@ function docControlli(d){
   (d.locali||[]).forEach(l=>{
     const nome=l.nome||'Senza nome', righe=locRighe(l, d.prezzi||{});
     righe.filter(r=>!(r.tot>0)).forEach(r=>out.push({id:l.id, nome, testo:`${r.nome}: ${r.p?'manca la quantità':'manca il prezzo'}, nel PDF esce a € 0,00`}));
-    (l.man||[]).filter(x=>!String(x.nome||'').trim() && prNum(x.p)).forEach(()=>out.push({id:l.id, nome, testo:'una lavorazione non ha descrizione: non è nel totale'}));
+    (l.man||[]).filter(x=>!x.off && !String(x.nome||'').trim() && prNum(x.p)).forEach(()=>out.push({id:l.id, nome, testo:'una lavorazione non ha descrizione: non è nel totale'}));
   });
   cantiereRighe(d).filter(r=>!(r.tot>0)).forEach(r=>out.push({id:null, nome:'Cantiere', testo:`${r.nome}: ${r.p?'manca la quantità':'manca il prezzo'}, nel PDF esce a € 0,00`}));
-  (d.cantiere||[]).filter(x=>!String(x.nome||'').trim() && prNum(x.p)).forEach(()=>out.push({id:null, nome:'Cantiere', testo:'una voce non ha descrizione: non è nel totale'}));
+  (d.cantiere||[]).filter(x=>!x.off && !String(x.nome||'').trim() && prNum(x.p)).forEach(()=>out.push({id:null, nome:'Cantiere', testo:'una voce non ha descrizione: non è nel totale'}));
   return out;
 }
 function confermaControlli(d){
   const m=docControlli(d); if(!m.length) return true;
-  return confirm(`Prima di creare il PDF:\n\n${m.map(x=>`• ${x.nome}: ${x.testo}`).join('\n')}\n\nCreo il PDF lo stesso?`);
+  return confirm(`Da controllare prima:\n\n${m.map(x=>`• ${x.nome}: ${x.testo}`).join('\n')}\n\nVado avanti lo stesso?`);
 }
 // "30% all'accordo, 70% alla fine" → con gli importi, se le percentuali fanno 100.
 // Le rate, quando il pagamento le dice tutte: "30% all'accordo, saldo a fine lavori". Altrimenti null.
@@ -221,7 +247,7 @@ function testoPagamento(d){
 // Righe di un locale: {nome, nota, q, u, p, tot, inf?}
 function locRighe(l, prezzi){
   const s=locSup(l), out=[];
-  LAVORI_STD.forEach(x=>{
+  tuttiLav(prezzi).forEach(x=>{
     if(!(l.lav||{})[x.id]) return;
     if(!s && x.su!=='corpo'){
       // locale senza misure: il lavoro si prezza a corpo (se manca il prezzo non entra)
@@ -243,7 +269,7 @@ function locRighe(l, prezzi){
     out.push({nome:nomeInfisso(x), nota:descInfisso(x), q:1, u:'pz', p, tot:p, inf:x});
   });
   (l.man||[]).forEach(x=>{
-    if(!String(x.nome||'').trim()) return;
+    if(x.off || !String(x.nome||'').trim()) return;
     const c=x.u==='a corpo', q=c?1:prNum(x.q), p=prNum(x.p);
     out.push({nome:x.nome, q, u:x.u, p, tot:q*p});
   });
@@ -252,7 +278,7 @@ function locRighe(l, prezzi){
 const locTot=(l,prezzi)=>locRighe(l,prezzi).reduce((a,x)=>a+x.tot,0);
 // Voci del cantiere: {nome, q, u, p} come le lavorazioni a mano
 function cantiereRighe(d){
-  return (d.cantiere||[]).filter(x=>String(x.nome||'').trim()).map(x=>{
+  return (d.cantiere||[]).filter(x=>!x.off && String(x.nome||'').trim()).map(x=>{
     const c=x.u==='a corpo', q=c?1:prNum(x.q), p=prNum(x.p);
     return {nome:x.nome, q, u:x.u||'a corpo', p, tot:q*p};
   });
@@ -309,12 +335,12 @@ function disegnoInfisso(s, maxW, maxH, sagoma){
 /* ══════════ PIANTA AZZURRA (Lavori e Costi) ══════════
    Muri tratteggiati come nei disegni tecnici, stanze da toccare.
    W×H = pixel a disposizione; i colori arrivano dallo stile (modo sole compreso). */
-function svgQuadro(d, fase, W, H, scelta){
+function svgQuadro(d, fase, W, H, scelta, intere){
   const a=d && d.pianta && d.pianta.anteprima; if(!a || !a.muri || !a.muri.length) return '';
   W=W>40?W:178; H=H>40?H:222;
   let [x0,y0,x1,y1]=a.box, bw=Math.max(x1-x0,1), bh=Math.max(y1-y0,1);
   // le porte che si aprono verso fuori restano intere: ognuna può uscire solo quanto il margine della pagina
-  const kk=Math.min(W/bw, H/bh), oltre=(v,px)=>Math.max(0, v-px/kk), B0=[x0,y0,x1,y1];
+  const kk=Math.min(W/bw, H/bh), oltre=(v,px)=>Math.max(0, v-(intere?0:px/kk)), B0=[x0,y0,x1,y1];
   const ante=[];
   (a.inf||[]).forEach(f=>{
     if(f.tipo!=='porta' && f.tipo!=='portafinestra') return;
@@ -422,6 +448,10 @@ function svgPianta(d, fase){
 const haPianta=d=>!!(d && d.pianta && d.pianta.anteprima && d.pianta.anteprima.muri && d.pianta.anteprima.muri.length);
 
 /* ══════════ PDF ══════════ */
+// Quantità, misure di una stanza e contatti: scritti allo stesso modo nel PDF e nella pagina del cliente.
+const qtaPdf=x=>x.u==='a corpo' ? 'a corpo' : `${x.u==='pz'&&Number.isInteger(x.q)?x.q:prF2(x.q)} ${x.u}`;
+function supPdf(l){ const s=locSup(l); return s ? `${prF2(l.L)} × ${prF2(l.W)} m, h ${prF2(l.H>0?l.H:H_BASE)} · pavimento ${prF1(s.pavimento)} m², pareti ${prF1(s.pareti)} m²` : ''; }
+const scontoPdf=d=>prF2(d.sconto).replace(/,00$/,'')+'%';
 function buildPdfPrev(d){
   d=normalizzaDoc(JSON.parse(JSON.stringify(d)));
   const T=docTotali(d), c=d.cliente;
@@ -431,14 +461,14 @@ function buildPdfPrev(d){
   const blocchi=d.locali.map(l=>{
     const rr=locRighe(l,d.prezzi);
     if(!rr.length && !String(l.note||'').trim()) return '';
-    const s=locSup(l);
+    const s=supPdf(l);
     const testa=`<tr class="no-break" style="background:#F3F4F6"><td colspan="4" style="${td};background:#F3F4F6;font-weight:700">${esc(l.nome||'Locale')}`+
-      (s?` <span style="font-weight:400;color:#6B7280">· ${prF2(l.L)} × ${prF2(l.W)} m, h ${prF2(l.H>0?l.H:H_BASE)} · pavimento ${prF1(s.pavimento)} m², pareti ${prF1(s.pareti)} m²</span>`:'')+
+      (s?` <span style="font-weight:400;color:#6B7280">· ${s}</span>`:'')+
       `</td><td style="${td};background:#F3F4F6;${r};font-weight:700">${prEur(locTot(l,d.prezzi))}</td></tr>`;
     const righe=rr.map(x=>`<tr>`+
       `<td style="${td}"><div style="display:flex;gap:8px;align-items:center">${x.inf?`<span style="flex:0 0 50px;width:50px;display:inline-block">${disegnoInfisso(x.inf,90,90).replace('<svg ','<svg style="display:block;width:100%;height:auto" ')}</span>`:''}`+
         `<span>${esc(x.nome)}${x.nota?`<br><span style="color:#6B7280;font-size:10.5px">${esc(x.nota)}</span>`:''}</span></div></td>`+
-      `<td style="${td};${r}">${x.u==='a corpo'?'a corpo':(x.u==='pz'&&Number.isInteger(x.q)?x.q:prF2(x.q))+' '+esc(x.u)}</td>`+
+      `<td style="${td};${r}">${esc(qtaPdf(x))}</td>`+
       `<td style="${td};${r}">${prEur(x.p)}</td><td style="${td}"></td>`+
       `<td style="${td};${r}">${prEur(x.tot)}</td></tr>`).join('');
     const note=String(l.note||'').trim() ? `<tr><td colspan="5" style="${td};color:#374151;font-style:italic">Note: ${esc(l.note)}</td></tr>` : '';
@@ -446,11 +476,11 @@ function buildPdfPrev(d){
   }).filter(Boolean);
   const rc=cantiereRighe(d);
   if(rc.length) blocchi.push(`<tbody class="no-break"><tr style="background:#F3F4F6"><td colspan="4" style="${td};background:#F3F4F6;font-weight:700">Per tutto il cantiere</td><td style="${td};background:#F3F4F6;${r};font-weight:700">${prEur(cantiereTot(d))}</td></tr>`+
-      rc.map(x=>`<tr><td style="${td}">${esc(x.nome)}</td><td style="${td};${r}">${x.u==='a corpo'?'a corpo':prF2(x.q)+' '+esc(x.u)}</td><td style="${td};${r}">${prEur(x.p)}</td><td style="${td}"></td><td style="${td};${r}">${prEur(x.tot)}</td></tr>`).join('')+'</tbody>');
+      rc.map(x=>`<tr><td style="${td}">${esc(x.nome)}</td><td style="${td};${r}">${esc(qtaPdf(x))}</td><td style="${td};${r}">${prEur(x.p)}</td><td style="${td}"></td><td style="${td};${r}">${prEur(x.tot)}</td></tr>`).join('')+'</tbody>');
   const chiusura=`<div class="no-break firme" style="padding-top:12px">
   <div style="margin:0 0 0 auto;width:min(270px,100%);font-size:12.5px;font-variant-numeric:tabular-nums">
     <div style="display:flex;justify-content:space-between;padding:3px 0"><span>Subtotale</span><span>${prEur(T.sub)}</span></div>
-    ${T.sc>0?`<div style="display:flex;justify-content:space-between;padding:3px 0"><span>Sconto ${prF2(d.sconto).replace(/,00$/,'')}%</span><span>− ${prEur(T.sc)}</span></div>
+    ${T.sc>0?`<div style="display:flex;justify-content:space-between;padding:3px 0"><span>Sconto ${scontoPdf(d)}</span><span>− ${prEur(T.sc)}</span></div>
     <div style="display:flex;justify-content:space-between;padding:3px 0"><span>Imponibile</span><span>${prEur(T.imp)}</span></div>`:''}
     <div style="display:flex;justify-content:space-between;padding:3px 0"><span>IVA ${d.iva}%</span><span>${prEur(T.iva)}</span></div>
     <div style="display:flex;justify-content:space-between;padding:7px 0 0;margin-top:4px;border-top:2px solid #111827;font-size:16px;font-weight:800"><span>Totale</span><span>${prEur(T.tot)}</span></div>
@@ -458,7 +488,7 @@ function buildPdfPrev(d){
   ${d.pagamento.trim()?`<div style="margin-top:14px;font-size:12px"><b>Pagamento:</b> ${esc(testoPagamento(d))}</div>`:''}
   <div style="display:grid;grid-template-columns:1fr 1fr;gap:0 28px;margin-top:${d.firma?10:34}px">
     ${d.firma?`<div>${Firma.svgPdf(d.firma)}</div><div></div>`:''}
-    <div style="border-top:1px solid #111827;padding-top:4px;text-align:center;color:#6B7280;font-size:10.5px">Firma cliente per accettazione${d.firma?`<br>${esc(d.firma.nome||c.nome)}, ${Firma.quando(d.firma)}`:''}</div>
+    <div style="border-top:1px solid #111827;padding-top:4px;text-align:center;color:#6B7280;font-size:10.5px">Firma cliente per accettazione${d.firma?`<br>${esc(d.firma.nome||c.nome)}, ${Firma.quando(d.firma)}${d.firma.via?', dal suo telefono':''}`:''}</div>
     <div style="border-top:1px solid #111827;padding-top:4px;text-align:center;color:#6B7280;font-size:10.5px">Firma impresa</div>
   </div>
   </div>`;
@@ -487,6 +517,29 @@ function buildPdfPrev(d){
     ${blocchi.join('') || `<tbody><tr><td colspan="5" style="${td}">Nessuna lavorazione inserita.</td></tr></tbody>`}
   </table>
   ${insieme?'':chiusura}${Foto.pdf(d)}`;
+}
+
+/* ══════════ PAGINA DEL CLIENTE ══════════
+   Quello che parte col link (invio.js) e che cliente.js mostra: le stesse cose del PDF,
+   con i testi già pronti e i disegni come immagini. Le foto non ci sono: restano su questo telefono. */
+function bustaPrev(d){
+  d=normalizzaDoc(JSON.parse(JSON.stringify(d)));
+  const T=docTotali(d), c=d.cliente, i=impresa||{}, x=v=>String(v||'').trim(), rate=ratePagamento(d);
+  const riga=r=>Object.assign({n:r.nome, q:qtaPdf(r), t:soldi(r.tot)}, r.u==='a corpo'?{}:{p:soldi(r.p)}, r.nota?{o:r.nota}:{}, r.inf?{d:disegnoInfisso(r.inf,90,90)}:{});
+  const stanze=d.locali.map(l=>({n:l.nome||'Locale', s:supPdf(l), t:soldi(locTot(l,d.prezzi)), r:locRighe(l,d.prezzi).map(riga), o:x(l.note)})).filter(l=>l.r.length||l.o);
+  const rc=cantiereRighe(d); if(rc.length) stanze.push({n:'Per tutto il cantiere', s:'', t:soldi(cantiereTot(d)), r:rc.map(riga), o:''});
+  return {v:1, num:numDoc(d.numero), data:x(d.data), vale:d.validita, tot:Math.round(T.tot*100)/100,
+    imp:{nome:x(i.nome), piva:x(i.piva), ind:x(i.indirizzo), tel:x(i.tel), mail:x(i.email), sito:x(i.sito)},
+    cli:{nome:x(c.nome), ind:x(c.indirizzo)},
+    pianta: haPianta(d) ? piantaCliente(d) : '', scala: haPianta(d) && !!d.pianta.inScala, stanze,
+    conto:[['Subtotale',soldi(T.sub)]].concat(T.sc>0?[[`Sconto ${scontoPdf(d)}`,'− '+soldi(T.sc)],['Imponibile',soldi(T.imp)]]:[], [[`IVA ${d.iva}%`,soldi(T.iva)]]),
+    totale:[d.iva?`Totale con IVA ${d.iva}%`:'Totale', soldi(T.tot)],
+    rate: rate ? rate.map(r=>[r.cosa, r.pc+'%', soldi(r.imp)]) : null, pag: rate ? '' : x(testoPagamento(d))};
+}
+// La pianta azzurra da sola, senza i colori della pagina intorno (nella pagina del cliente è un'immagine).
+function piantaCliente(d){
+  const [x0,y0,x1,y1]=d.pianta.anteprima.box, W=334, H=Math.max(150, Math.min(380, W*(y1-y0)/Math.max(x1-x0,1)+14));
+  return svgQuadro(d,'misure',W,H,null,true).replace('<defs>','<style>.l{stroke:#fff;fill:none}.c{stroke:#12469B;fill:none}.t{fill:none}.v{fill:#fff;fill-opacity:.08}text:not([text-anchor]){text-anchor:middle}text{fill:#fff;font-family:-apple-system,"Segoe UI",Roboto,Arial,sans-serif}.n1{font-weight:600}.n2{fill:#D4E3FC}</style><defs>');
 }
 
 /* ══════════ EDITOR ══════════
@@ -520,7 +573,8 @@ function wzSalvaOra(){
   if(!doc || !(String(doc.cliente.nome||'').trim() || doc.locali.length || doc.cantiere.length)) return false;
   doc.mod=Date.now(); doc.totale=docTotali(doc).tot;
   const copia=JSON.parse(JSON.stringify(doc));
-  const i=preventivi.findIndex(p=>String(p.id)===String(doc.id));
+  const i=preventivi.findIndex(p=>String(p.id)===String(doc.id)), prima=preventivi[i];
+  if(prima && prima.firma && prima.firma.via && !doc.firma && doc.link && doc.link.il){ copia.firma=doc.firma=prima.firma; copia.stato=doc.stato=prima.stato; }   // la firma è arrivata mentre era aperto
   if(i<0){
     if(!Abbo.puoCreare()){ Abbo.paywallSoft(); return false; }
     preventivi.push(copia); Abbo.registraCreazione();
@@ -530,8 +584,13 @@ function wzSalvaOra(){
 }
 function wzSalva(){ clearTimeout(_wzSaveT); _wzSaveT=setTimeout(wzSalvaOra, 700); }
 // I prezzi del preventivo restano nel preventivo: nel listino ci vanno solo se lo si chiede.
-const wzDiversiDalListino=()=>{ const p=prezziListino(); return LAVORI_STD.some(x=>prNum(doc.prezzi[x.id])!==prNum(p[x.id])); };
-function wzAggiornaListino(id, v){ const l=Store.loadListino(); l[id]=v; Store.saveListino(l); }
+const wzDiversiDalListino=()=>{ const p=prezziListino(); return tuttiLav(doc.prezzi).some(x=>prNum(doc.prezzi[x.id])!==prNum(p[x.id]) || (eMio(x.id) && !mieiLav(p).some(y=>y.id===x.id))); };
+function wzNelListino(){
+  const l=Store.loadListino(), miei=mieiPuliti(mieiLav(doc.prezzi)), ids=new Set(miei.map(x=>x.id));
+  tuttiLav(doc.prezzi).forEach(x=>{ l[x.id]=prNum(doc.prezzi[x.id]); });
+  if(miei.length) l.miei=mieiPuliti(l.miei).filter(x=>!ids.has(x.id)).concat(miei);
+  Store.saveListino(l);
+}
 
 /* ── il righello dei prezzi: si trascina la scala sotto l'ago rosso ──
    px = pixel per tacca, u = quanto vale una tacca, passo = a quanto si ferma */
@@ -606,30 +665,37 @@ function lavCasa(x){
   (con.length?con:doc.locali).forEach(l=>{ const s=locSup(l), si=l.lav[x.id]; if(!s){ if(si) tot+=prNum(l.corpo[x.id]); return; } const n=qLav(l,x,s); q+=n; if(si) tot+=n*prezzoLav(l,x.id,doc.prezzi); });
   return {con, q, tot, manca:con.filter(l=>!locMisurato(l) && !prNum(l.corpo[x.id])), suoi:con.filter(l=>locMisurato(l) && haPrezzoSuo(l,x.id)).length};
 }
+// Con una stanza sola e senza misure "tutta la casa" è quella stanza: l'importo si scrive subito qui.
+const unaSola=()=>doc.locali.length===1 && !locMisurato(doc.locali[0]) ? doc.locali[0] : null;
+// Un lavoro scritto a mano si può rinominare, contare in un altro modo o togliere.
+const mioDopo=x=>!eMio(x.id) ? '' : `<input class="wz-input" data-mio="${x.id}" value="${esc(x.nome)}" maxlength="90" autocomplete="off" enterkeyhint="done" aria-label="Nome del lavoro">
+  <div class="sc-su"><label><span>Si conta a</span><select class="wz-input" data-mio-su="${x.id}">${CONTA_APP.map(k=>`<option value="${k}"${k===x.su?' selected':''}>${SU_LBL[k]}</option>`).join('')}</select></label></div>
+  <button type="button" class="wz-link-in togli" data-a="del-mio" data-id="${x.id}">Togli questo lavoro</button>`;
 function rigaCasa(x){
+  const u=unaSola(); if(u) return Object.assign(rigaQui(u,x), {k:'c:'+x.id});
   const c=lavCasa(x), n=doc.locali.length, p=prNum(doc.prezzi[x.id]), stato= c.con.length ? (c.con.length===n?'on':'meta') : '';
   const sotto=[c.q>0?`${prF2(c.q)} ${umLav(x)}`:'a corpo, stanza per stanza', stato==='meta'?`in ${stanze(c.con.length)}`:'', c.suoi?`${stanze(c.suoi)} col suo prezzo`:''].filter(Boolean).join(', ');
   return {k:'c:'+x.id, nome:x.nome, stato, sotto:c.manca.length?`manca l’importo: ${esc(c.manca.map(l=>l.nome||'senza nome').join(', '))}`:sotto, warn:c.manca.length>0,
-    val:stato?soldi(c.tot):'', prezzo:`${euBreve(p)} €/${umLav(x)}`, v:p, tipo:'prezzo', unita:euLav(x), campo:{prezzo:x.id}};
+    val:stato?soldi(c.tot):'', prezzo:`${euBreve(p)} €/${umLav(x)}`, v:p, tipo:'prezzo', unita:euLav(x), campo:{prezzo:x.id}, dopo:mioDopo(x)};
 }
 function rigaQui(l,x){
   const s=locSup(l), on=!!l.lav[x.id], com=!!doc.tutti.lav[x.id];
   if(!s){
     const p=prNum(l.corpo[x.id]);
-    return {k:'q:'+x.id, nome:x.nome, stato:on?'on':'', sotto:on&&!p?'scrivi l’importo':'a corpo', warn:on&&!p, val:on&&p?soldi(p):'', prezzo:p?(on?'a corpo':soldi(p)):'importo', v:p, tipo:'corpo', unita:'€ a corpo', campo:{corpo:x.id}};
+    return {k:'q:'+x.id, nome:x.nome, stato:on?'on':'', sotto:on&&!p?'scrivi l’importo':'a corpo', warn:on&&!p, val:on&&p?soldi(p):'', prezzo:p?(on?'a corpo':soldi(p)):'importo', v:p, tipo:'corpo', unita:'€ a corpo', campo:{corpo:x.id}, dopo:mioDopo(x)};
   }
   const q=qLav(l,x,s), p=prezzoLav(l,x.id,doc.prezzi), suo=haPrezzoSuo(l,x.id);
   return {k:'q:'+x.id, nome:x.nome, stato:on?'on':'', sotto:[`${prF2(q)} ${umLav(x)}`, x.id==='tp'&&l.lav.rv?'tolto il rivestimento':'', com&&!on?'qui no':''].filter(Boolean).join(', '),
     val:on?soldi(q*p):'', prezzo:`${euBreve(p)} €/${umLav(x)}${suo?' solo qui':''}`, v:p, tipo:'prezzo', unita:euLav(x), campo:{qui:x.id},
-    dopo: suo ? `<button type="button" class="wz-link-in" data-a="prezzo-casa" data-id="${x.id}">Rimetti ${euBreve(prNum(doc.prezzi[x.id]))} €, come nel resto della casa</button>` : ''};
+    dopo: (suo ? `<button type="button" class="wz-link-in" data-a="prezzo-casa" data-id="${x.id}">Rimetti ${euBreve(prNum(doc.prezzi[x.id]))} €, come nel resto della casa</button>` : '')+mioDopo(x)};
 }
 function rigaImp(l,k){
   const x=l.imp[k.id], p=prNum(x.p);
   return {k:'i:'+k.id, nome:k.nome, stato:x.on?'on':'', sotto:x.on&&!p?'scrivi l’importo':esc(x.nota||'a corpo'), warn:x.on&&!p, val:x.on&&p?soldi(p):'', prezzo:x.on&&p?'a corpo':'importo', v:p, tipo:'corpo', unita:'€ a corpo', campo:{'imp-p':k.id},
     dopo:`<input class="wz-input" data-imp-n="${k.id}" value="${esc(x.nota)}" placeholder="${k.es}" aria-label="Dettagli ${k.nome}">`};
 }
-const lavoriCasa=()=>LAVORI_STD.filter(x=>!x.solo || doc.locali.some(l=>l.lav[x.id]));
-function wzRighe(){ const l=wzLoc(); return l ? LAVORI_STD.map(x=>rigaQui(l,x)).concat(IMPIANTI.map(k=>rigaImp(l,k))) : lavoriCasa().map(rigaCasa); }
+const lavoriCasa=()=>tuttiLav(doc.prezzi).filter(x=>!x.solo || doc.locali.some(l=>l.lav[x.id]));
+function wzRighe(){ const l=wzLoc(); return l ? tuttiLav(doc.prezzi).map(x=>rigaQui(l,x)).concat(righeMano(l.man,'man'), IMPIANTI.map(k=>rigaImp(l,k))) : lavoriCasa().map(rigaCasa).concat(righeMano(doc.cantiere,'gen')); }
 
 /* ── la pagina: testa azzurra, pianta coi dati di fianco, foglio bianco, barra ── */
 function wzRender(){
@@ -698,10 +764,10 @@ function wzAgg(){
 // Cosa ha di diverso un locale rispetto ai lavori comuni.
 function wzDiff(l){
   const piu=[], meno=[];
-  LAVORI_STD.forEach(x=>{ const c=!!doc.tutti.lav[x.id], on=!!l.lav[x.id]; if(on && !c) piu.push(x.nome); if(!on && c) meno.push(x.nome); });
+  tuttiLav(doc.prezzi).forEach(x=>{ const c=!!doc.tutti.lav[x.id], on=!!l.lav[x.id]; if(on && !c) piu.push(x.nome); if(!on && c) meno.push(x.nome); });
   IMPIANTI.forEach(k=>{ if(l.imp[k.id].on) piu.push(k.nome); });
   l.inf.forEach(x=>{ if(!x.pid || prNum(x.prezzo)) piu.push((TIPI_INF[x.tipo]||TIPI_INF.finestra).lbl); });
-  l.man.forEach(x=>{ if(String(x.nome||'').trim()) piu.push(x.nome); });
+  l.man.forEach(x=>{ if(!x.off && String(x.nome||'').trim()) piu.push(x.nome); });
   return [piu.length?'+ '+piu.join(', '):'', meno.length?'senza '+meno.join(', ').toLowerCase():''].filter(Boolean).join(', ');
 }
 const wzCliNoti=t=>clientiRicordati(t).map(c=>`<button type="button" class="wz-chip mia" data-clinoto="${esc(c.nome)}">${esc(c.nome)}${c.indirizzo?`, ${esc(c.indirizzo)}`:''}</button>`).join('');
@@ -713,13 +779,22 @@ function wzUsaCliente(nome){
 
 /* ── il foglio bianco dei tre passi ── */
 const campoSm=(d,i,k,v,x)=>`<input class="sm" inputmode="${x||'decimal'}" data-${d}="${i}" data-k="${k}" value="${v}">`;
-// una voce scritta a mano: descrizione, quantità, unità, prezzo
-const voceMano=(x,i,d,es)=>`<div class="wz-man">
-    <input class="sm nm" data-${d}="${i}" data-k="nome" value="${esc(x.nome)}" placeholder="${es}" aria-label="Descrizione">
-    <label class="f"><span>Quantità</span><input class="sm" inputmode="decimal" data-${d}="${i}" data-k="q" value="${x.u==='a corpo'?'':prIn(prNum(x.q))}"${x.u==='a corpo'?' disabled placeholder="—"':''}></label>
-    <label class="f"><span>Unità</span><select class="sm" data-${d}="${i}" data-k="u">${UNITA.map(u=>`<option${u===x.u?' selected':''}>${u}</option>`).join('')}</select></label>
-    <label class="f"><span>Prezzo €</span>${campoSm(d,i,'p',prIn(prNum(x.p)))}</label>
-    <button type="button" class="wz-del" data-a="del-${d}" data-i="${i}" aria-label="Elimina ${esc(x.nome||'voce')}">${ico('cestino')}</button></div>`;
+// Una voce scritta a mano è una riga come le altre: si accende, si spegne, ha il suo righello.
+// d = 'gen' (tutta la casa, chiave g:0) o 'man' (una stanza, chiave h:0)
+const wzVoce=k=>{ const [t,i]=k.split(':'), l=wzLoc(); return t==='g' ? doc.cantiere[+i] : (l && l.man[+i]); };
+function rigaMano(x,i,d){
+  const c=x.u==='a corpo', q=c?1:prNum(x.q), p=prNum(x.p), n=String(x.nome||'').trim(), on=!x.off;
+  const manca= !n ? 'scrivi che lavoro è' : (!p ? 'scrivi il prezzo' : (!q ? 'scrivi quanti' : ''));
+  return {k:(d==='gen'?'g:':'h:')+i, nome:n||'Senza nome', stato:on?'on':'', sotto:on&&manca?manca:(c?'a corpo':`${euBreve(q)} ${esc(x.u)}`), warn:on&&!!manca,
+    val:on&&q*p?soldi(q*p):'', prezzo:c?(on&&p?'cambia':(p?soldi(p):'importo')):`${euBreve(p)} €/${esc(x.u)}`, v:p, tipo:c?'corpo':'prezzo', unita:(CONTA_IO[x.u]||CONTA_IO['a corpo'])[1], campo:{[d]:i, k:'p'},
+    dopo:`<input class="wz-input" data-${d}="${i}" data-k="nome" value="${esc(x.nome)}" maxlength="90" autocomplete="off" enterkeyhint="done" aria-label="Nome del lavoro">
+      <div class="sc-su">${c?'':`<label><span>Quanti</span><input class="wz-input" inputmode="decimal" enterkeyhint="done" data-${d}="${i}" data-k="q" value="${prIn(prNum(x.q))}" placeholder="0"></label>`}<label><span>Si conta a</span><select class="wz-input" data-${d}="${i}" data-k="u">${Object.keys(CONTA_IO).map(u=>`<option value="${u}"${u===x.u?' selected':''}>${CONTA_IO[u][0]}</option>`).join('')}</select></label></div>
+      <button type="button" class="wz-link-in togli" data-a="del-${d}" data-i="${i}">Togli questo lavoro</button>`};
+}
+const righeMano=(v,d)=>v.map((x,i)=>rigaMano(x,i,d));
+// Il tasto per scrivere quello che nell'elenco non c'è, coi lavori già scritti altre volte.
+const wzTastoScrivi=(dove,chip)=>`<button type="button" class="vo agg" data-a="scrivi" data-d="${dove}"><span class="vo-t">Scrivi un lavoro<span>se nell’elenco non c’è</span></span>${ico('piu')}</button>${chip?`<div class="vo-p agg-c"><div class="wz-chips">${chip}</div></div>`:''}`;
+const chipMiei=()=>mieiRicordati().slice(0,8).map(x=>`<button type="button" class="wz-chip mia" data-a="add-mio" data-id="${x.id}">${esc(x.nome)}, ${euBreve(x.p)} €/${umLav(x)}</button>`).join('');
 function wzSchermata(){ return wzStep===1 ? wzPassoStanze() : (wzStep===2 ? (wzLoc()?wzLavoriStanza(wzLoc()):wzLavoriCasa()) : wzPassoCosti()); }
 
 function wzPassoStanze(){
@@ -740,17 +815,16 @@ function wzPassoStanze(){
 
 function wzCantiere(){
   const gia=n=>doc.cantiere.some(x=>x.nome===n), mie=vociRicordate('cantiere').filter(v=>!VOCI_CANTIERE.some(x=>x.nome===v.nome) && !gia(v.nome)).slice(0,6);
-  return `<div class="q-tit2">Per tutto il cantiere<small>una volta sola</small></div><div class="vo-p">
-    ${doc.cantiere.map((x,i)=>voceMano(x,i,'gen','Es. Smaltimento macerie')).join('')}
-    <div class="wz-chips">${VOCI_CANTIERE.filter(v=>!gia(v.nome)).map(v=>`<button type="button" class="wz-chip" data-addgen="${esc(v.nome)}">${esc(v.nome)}</button>`).join('')}${mie.map(v=>`<button type="button" class="wz-chip mia" data-addgen="${esc(v.nome)}">${esc(v.nome)}</button>`).join('')}<button type="button" class="wz-chip mia" data-addgen="">Altra voce…</button></div></div>`;
+  return `<div class="q-tit2">Per tutto il cantiere<small>una volta sola</small></div>${righeMano(doc.cantiere,'gen').map(rigaLav).join('')}<div class="vo-p">
+    <div class="wz-chips">${VOCI_CANTIERE.filter(v=>!gia(v.nome)).map(v=>`<button type="button" class="wz-chip" data-addgen="${esc(v.nome)}">${esc(v.nome)}</button>`).join('')}${mie.map(v=>`<button type="button" class="wz-chip mia" data-addgen="${esc(v.nome)}">${esc(v.nome)}</button>`).join('')}<button type="button" class="wz-chip mia" data-a="scrivi" data-d="casa">Altra voce…</button></div></div>`;
 }
-const wzStanzaPerStanza=()=>`<div class="q-tit2">Stanza per stanza</div>${doc.locali.map(l=>{ const t=locTot(l,doc.prezzi), dd=wzDiff(l), manca=lavSenzaImporto(l).length;
+const wzStanzaPerStanza=()=>`<div class="q-tit2">Stanza per stanza</div>${doc.locali.map(l=>{ const t=locTot(l,doc.prezzi), dd=wzDiff(l), manca=lavSenzaImporto(l, doc.prezzi).length;
   return `<button type="button" class="vo" data-room="${l.id}"><span class="vo-t">${esc(l.nome||'Senza nome')}<span${manca?' class="warn"':''}>${manca?'manca l’importo di qualche lavoro':(dd?esc(dd):(t?'come tutta la casa':'nessun lavoro'))}</span></span><span class="vo-v">${t?soldi(t):'—'}</span>${ico('chev')}</button>`; }).join('')}`;
 function wzLavoriCasa(){
   if(!doc.locali.length) return `<div class="q-dentro"><p class="wz-empty">Prima serve almeno una stanza: poi qui accendi i lavori e l’app conta i metri quadri.</p><button type="button" class="btn btn-primary btn-full" data-step="1">Aggiungi le stanze</button></div>${wzCantiere()}<div style="height:24px"></div>`;
-  return `${lavoriCasa().map(x=>rigaLav(rigaCasa(x))).join('')}
-    <button type="button" class="vo" id="wzNelListino" data-a="nel-listino"${wzDiversiDalListino()?'':' hidden'}><span class="vo-t" style="color:var(--blu)">Tieni questi prezzi per i prossimi preventivi</span></button>
-    ${doc.locali.length>1||LAVORI_STD.some(x=>x.solo)?wzStanzaPerStanza():''}${wzCantiere()}<div style="height:24px"></div>`;
+  return `${lavoriCasa().map(x=>rigaLav(rigaCasa(x))).join('')}${wzTastoScrivi('casa', chipMiei())}
+    <button type="button" class="vo" id="wzNelListino" data-a="nel-listino"${wzDiversiDalListino()?'':' hidden'}><span class="vo-t" style="color:var(--blu)">Tieni lavori e prezzi per i prossimi preventivi</span></button>
+    ${wzCantiere()}${wzStanzaPerStanza()}<div style="height:24px"></div>`;
 }
 // Una porta o finestra: riga col disegno; toccandola si aprono misure, apertura e prezzo.
 const infTesta=(x,i)=>`<span class="dw">${wzAperta==='f:'+i?'':disegnoInfisso(x,46,52,true)}</span><span class="lv-t"><b>${(TIPI_INF[x.tipo]||TIPI_INF.finestra).lbl}</b><span>${prNum(x.lung)&&prNum(x.alt)?`${prIn(prNum(x.lung)/10)} × ${prIn(prNum(x.alt)/10)} cm`:'scrivi le misure'}${x.pid?', dalla pianta':''}</span></span><span class="lv-v">${prNum(x.prezzo)?`<b>${soldi(prNum(x.prezzo))}</b><span>cambia</span>`:'<span>prezzo</span>'}</span>`;
@@ -771,13 +845,12 @@ function wzLavoriStanza(l){
   const s=locSup(l), opt=(o,v)=>Object.keys(o).map(k=>`<option value="${k}"${k===v?' selected':''}>${typeof o[k]==='string'?o[k]:o[k].lbl}</option>`).join('');
   const ricordate=vociRicordate('locale').filter(v=>!l.man.some(m=>m.nome===v.nome)).slice(0,8);
   return `<button type="button" class="vo" data-a="misure"><span class="vo-t">Misure<span${s?'':' class="warn"'}>${s?`${prF2(l.L)} × ${prF2(l.W)} m, altezza ${prF2(l.H>0?l.H:H_BASE)}, pareti ${prF1(s.pareti)} m²`:'non ci sono: ogni lavoro ha il suo importo a corpo'}</span></span>${ico('chev')}</button>
-    ${LAVORI_STD.map(x=>rigaLav(rigaQui(l,x))).join('')}
+    ${tuttiLav(doc.prezzi).map(x=>rigaLav(rigaQui(l,x))).join('')}
     ${s&&(l.lav.rv||l.lav.dr)?`<label class="wz-hall"><span>Altezza del rivestimento</span><input class="wz-input" inputmode="decimal" data-hriv value="${prIn(s.hRiv)}"><small>m</small></label>`:''}
+    ${righeMano(l.man,'man').map(rigaLav).join('')}${wzTastoScrivi('qui', chipMiei()+ricordate.map(x=>`<button type="button" class="wz-chip mia" data-a="add-voce" data-n="${esc(x.nome)}">${esc(x.nome)}, ${euBreve(x.p)} €${x.u==='a corpo'?'':'/'+esc(x.u)}</button>`).join(''))}
     <div class="q-tit2">Impianti</div>${IMPIANTI.map(k=>rigaLav(rigaImp(l,k))).join('')}
     <div class="q-tit2">Porte e finestre<small>tolte dalle pareti</small></div>${l.inf.map((x,i)=>rigaInf(x,i,opt)).join('')}
       <div class="vo-p" style="padding-top:12px"><div class="wz-chips">${Object.keys(TIPI_INF).map(t=>`<button type="button" class="wz-chip" data-a="add-inf" data-t="${t}">${TIPI_INF[t].lbl}</button>`).join('')}</div></div>
-    <div class="q-tit2">Altri lavori<small>scritti a mano</small></div><div class="vo-p">${l.man.map((x,i)=>voceMano(x,i,'man','Es. Nicchia in cartongesso')).join('')}
-      <div class="wz-chips">${ricordate.map(x=>`<button type="button" class="wz-chip mia" data-a="add-voce" data-n="${esc(x.nome)}">${esc(x.nome)}, ${euBreve(x.p)} €${x.u==='a corpo'?'':'/'+esc(x.u)}</button>`).join('')}<button type="button" class="wz-chip" data-a="add-man">Scrivi un lavoro…</button></div></div>
     <div class="q-tit2">Note della stanza<small>vanno nel PDF</small></div><div class="vo-p"><textarea class="wz-input wz-note" data-note rows="2" aria-label="Note della stanza" placeholder="Es. pareti con umidità, piastrelle scelte dal cliente">${esc(l.note||'')}</textarea>
       <div id="wzFoto">${Foto.scheda(l)}</div></div><div style="height:28px"></div>`;
 }
@@ -802,6 +875,7 @@ function wzPassoCosti(){
   const senzaImpresa= typeof impresa!=='undefined' && !String((impresa||{}).nome||'').trim(), ctrl=docControlli(doc);
   const avvisi=[
     doc.stato==='accettato'&&!doc.firma?'<div class="wz-nota">Preventivo già accettato dal cliente: se cambi qualcosa, il PDF non sarà più quello che ha visto.</div>':'',
+    (doc.link||{}).fermo?'<div class="wz-nota calma">Il link del cliente è fermo: quando hai finito tocca «Fai firmare» e rimandaglielo.</div>':'',
     ctrl.length?`<div class="wz-ctrl"><b>Da controllare</b>${ctrl.map(x=>`<button type="button" data-a="sistema" data-id="${x.id==null?'':x.id}">${esc(x.nome)}: ${esc(x.testo)}</button>`).join('')}</div>`:'',
     senzaImpresa?'<div class="wz-nota calma">Il PDF esce senza il nome della tua impresa. <button type="button" class="wz-link-in" data-a="impresa">Scrivilo adesso</button></div>':''
   ].join('');
@@ -850,6 +924,7 @@ function wzFaiFirmare(){
   wzFoglio(`<div class="wz-sh-head"><h3>Dove firma il cliente?</h3><button type="button" class="q-x" data-sh="close" aria-label="Chiudi">${ico('x')}</button></div>
     <p class="wz-lead">Non gli serve l’app, in nessun caso.</p>
     ${scelta('mano','È qui con te','Gli passi il telefono e firma col dito.','firma-qui')}
+    ${scelta('invia','È lontano','Gli mandi un link: legge e firma dal suo telefono.','firma-link')}
     ${scelta('foglio','Vuole il PDF','Glielo mandi o lo stampi, e firma a penna.','firma-pdf')}`, 'scelte');
 }
 function wzInizia(via){ doc.via=via; wzStep=1; wzSel=null; wzAperta=null; goPage('nuovo'); }
@@ -872,7 +947,7 @@ function wzModello(id){
   const p=preventivi.find(x=>String(x.id)===String(id)); if(!p || p.v!==2) return false;
   const ora=new Date();
   doc=normalizzaDoc(JSON.parse(JSON.stringify(p)));
-  Object.assign(doc, {id:Date.now(), numero:nextNum(), data:ora.toLocaleDateString('it-IT'), dataISO:ora.toISOString(), stato:'bozza', mod:Date.now(), totale:0, fotoPdf:false}); delete doc.inviatoIl; delete doc.firma;
+  Object.assign(doc, {id:Date.now(), numero:nextNum(), data:ora.toLocaleDateString('it-IT'), dataISO:ora.toISOString(), stato:'bozza', mod:Date.now(), totale:0, fotoPdf:false}); delete doc.inviatoIl; delete doc.firma; delete doc.link;
   doc.locali.forEach(l=>{ l.foto=[]; });      // le foto sono dell'altro cantiere
   doc.cliente={nome:'', tel:'', email:'', indirizzo:''};
   wzSel=null; wzAperta=null; wzStep=1; wzRender();
@@ -917,8 +992,12 @@ function wzTutti(id, on){
 }
 function wzAccendi(k){
   const [t,id]=k.split(':'), l=wzLoc();
-  if(t==='c'){ const c=lavCasa(LAVORI_STD.find(x=>x.id===id)); wzTutti(id, c.con.length<doc.locali.length); }
+  if(t==='c'){
+    const u=unaSola(); wzTutti(id, doc.locali.some(x=>!x.lav[id]));
+    if(u) wzAperta= u.lav[id] && !prNum(u.corpo[id]) ? k : (wzAperta===k ? null : wzAperta);
+  }
   else if(t==='q' && l){ l.lav[id]=!l.lav[id]; if(l.lav[id] && !locMisurato(l) && !prNum(l.corpo[id])) wzAperta=k; }
+  else if(t==='g' || t==='h'){ const x=wzVoce(k); if(x){ if(x.off) delete x.off; else { x.off=true; if(wzAperta===k) wzAperta=null; } } }
   else if(t==='i' && l){ const x=l.imp[id]; x.on=!x.on; if(x.on && !prNum(x.p)) wzAperta=k; else if(!x.on && wzAperta===k) wzAperta=null; }
   wzSalva(); wzRender(); wzMostraAperta();
 }
@@ -945,8 +1024,8 @@ function wzClick(e){
   if(ag){
     // l'ultimo prezzo usato vale più di quello proposto
     const v=vociRicordate('cantiere').find(x=>x.nome===ag.dataset.addgen) || VOCI_CANTIERE.find(x=>x.nome===ag.dataset.addgen);
-    doc.cantiere.push({nome:ag.dataset.addgen, q:1, u:(v&&v.u)||'a corpo', p:v?v.p:0}); wzSalva(); wzRender();
-    ultimo(v?'[data-gen][data-k="p"]':'[data-gen][data-k="nome"]'); return;
+    doc.cantiere.push({nome:ag.dataset.addgen, q:1, u:(v&&v.u)||'a corpo', p:v?v.p:0}); wzAperta='g:'+(doc.cantiere.length-1); wzSalva(); wzRender();
+    ultimo('[data-gen][data-k="p"]'); return;
   }
   const dl=t.closest('[data-dellocale]'); if(dl){ if(wzTogliLocale(dl.dataset.dellocale)) wzRender(); return; }
   const a=t.closest('[data-a]'); if(!a) return;
@@ -960,25 +1039,30 @@ function wzClick(e){
   else if(act==='addlocale') wzAddLocale();
   else if(act==='misure') wzApriMisure(wzSel);
   else if(act==='lavori-qui'){ wzStep=2; wzAperta=null; wzRender(); }
-  else if(act==='sistema'){ wzStep=2; wzAperta=null; wzSel= a.dataset.id ? +a.dataset.id : null; wzRender(); if(wzSel===null) ultimo('[data-gen][data-k="p"]'); }
+  else if(act==='sistema'){ wzStep=2; wzAperta=null; wzSel= a.dataset.id ? +a.dataset.id : null;
+    if(wzSel===null){ const i=doc.cantiere.findIndex(x=>!x.off && (!String(x.nome||'').trim() || !prNum(x.p) || (x.u!=='a corpo' && !prNum(x.q)))); if(i>=0) wzAperta='g:'+i; }
+    wzRender(); if(wzSel===null) ultimo('[data-gen][data-k="p"]'); }
   else if(act==='nel-listino'){
-    LAVORI_STD.forEach(x=>wzAggiornaListino(x.id, prNum(doc.prezzi[x.id])));
-    a.hidden=true; wzToast('Fatto: li ritrovi nei prossimi preventivi');
+    wzNelListino(); a.hidden=true; wzToast('Fatto: li ritrovi nei prossimi preventivi');
   }
   else if(act==='impresa'){ wzSalvaOra(); goPage('impostazioni'); }
   else if(act==='prezzo-casa' && l){ delete l.prezzi[a.dataset.id]; wzSalva(); wzRender(); }
-  else if(act==='del-gen'){ doc.cantiere.splice(i,1); wzSalva(); wzRender(); }
+  else if(act==='del-gen'){ doc.cantiere.splice(i,1); wzAperta=null; wzSalva(); wzRender(); }
   else if(act==='add-inf' && l){ l.inf.push(nuovoInfisso(a.dataset.t)); wzAperta='f:'+(l.inf.length-1); wzSalva(); wzRender(); wzMostraAperta(); }
   else if(act==='del-inf' && l){ l.inf.splice(i,1); wzAperta=null; wzSalva(); wzRender(); }
-  else if(act==='add-man' && l){ l.man.push({nome:'', q:0, u:'m²', p:0}); wzRender(); ultimo('[data-man][data-k="nome"]'); }
-  else if(act==='del-man' && l){ l.man.splice(i,1); wzSalva(); wzRender(); }
+  else if(act==='scrivi') wzScrivi(a.dataset.d);
+  else if(act==='add-mio'){ const x=mieiRicordati().find(y=>y.id===a.dataset.id); if(x){ wzMettiMio(x, x.p, l); wzAperta=null; wzSalva(); wzRender(); wzMostraNuova((l?'q:':'c:')+x.id); } }
+  else if(act==='del-mio') wzTogliMio(a.dataset.id);
+  else if(act==='del-man' && l){ l.man.splice(i,1); wzAperta=null; wzSalva(); wzRender(); }
   else if(act==='add-voce' && l){
     const v=vociRicordate('locale').find(x=>x.nome===a.dataset.n); if(!v) return;
-    l.man.push({nome:v.nome, q:v.u==='a corpo'?1:0, u:v.u, p:v.p}); wzSalva(); wzRender(); if(v.u!=='a corpo') ultimo('[data-man][data-k="q"]');
+    l.man.push({nome:v.nome, q:v.u==='a corpo'?1:0, u:v.u, p:v.p}); wzAperta= v.u==='a corpo' ? null : 'h:'+(l.man.length-1); wzSalva(); wzRender();
+    if(wzAperta) ultimo('[data-man][data-k="q"]'); else wzMostraNuova('h:'+(l.man.length-1));
   }
 }
 function wzInput(e){
-  const t=e.target, d=t.dataset, l=wzLoc();
+  const t=e.target, d=t.dataset, l=wzLoc()||unaSola();
+  if(d.mio){ const x=mieiLav(doc.prezzi).find(y=>y.id===d.mio); if(x && t.value.trim()){ x.nome=t.value.trim(); wzAgg(); wzSalva(); } return; }
   if(d.nome){ const x=doc.locali.find(y=>y.id===+d.nome); if(x){ x.nome=t.value; wzSalva(); } return; }
   if(d.mis){
     const x=doc.locali.find(y=>y.id===+d.id); if(!x) return;
@@ -1011,7 +1095,7 @@ function wzInput(e){
 // Tasto "Avanti" della tastiera: alla casella successiva; dal prezzo si chiude la tastiera.
 function wzKeydown(e){
   if(e.key!=='Enter' || !e.target.matches) return;
-  if(e.target.matches('[data-rv]')){ e.preventDefault(); e.target.blur(); return; }
+  if(e.target.matches('[data-rv],[data-mio],[data-gen],[data-man]')){ e.preventDefault(); e.target.blur(); return; }
   if(!e.target.matches('.wz-loc input')) return;
   e.preventDefault();
   const tutti=[...document.querySelectorAll('.wz-loc input')], i=tutti.indexOf(e.target);
@@ -1028,6 +1112,7 @@ function wzChange(e){
     return;
   }
   if(d.tutti){ wzTutti(d.tutti, t.checked); wzRender(); return; }
+  if(d.mioSu){ const x=mieiLav(doc.prezzi).find(y=>y.id===d.mioSu); if(x && CONTA_APP.includes(t.value)){ x.su=t.value; wzSalva(); wzRender(); } return; }
   if(d.k==='u'){ const x= d.gen!==undefined ? doc.cantiere[+d.gen] : (l && l.man[+d.man]); if(x){ x.u=t.value; wzSalva(); wzRender(); } return; }
   if(d.inf!==undefined && l && t.tagName==='SELECT'){
     const i=+d.inf, x=l.inf[i];
@@ -1038,7 +1123,7 @@ function wzChange(e){
   if(d.doc==='iva'){ doc.iva=parseFloat(t.value)||0; wzAgg(); wzSalva(); }
   else if(d.doc==='validita'){ doc.validita=parseInt(t.value,10)||30; wzSalva(); }
   else if(d.doc==='fotoPdf'){ doc.fotoPdf=!!t.checked; wzSalva(); }
-  else if(d.doc==='stato'){ doc.stato=t.value; if(t.value==='inviato') doc.inviatoIl=Date.now(); if(t.value!=='accettato') delete doc.firma; wzSalvaOra(); wzRender(); }
+  else if(d.doc==='stato'){ doc.stato=t.value; if(t.value==='inviato') doc.inviatoIl=Date.now(); if(t.value!=='accettato' && doc.firma){ Invio.scorda(doc); delete doc.firma; } wzSalvaOra(); wzRender(); }
 }
 
 /* ── misure: coerenti con la pianta (tolleranza 0,5 m) ── */
@@ -1108,6 +1193,82 @@ function wzSalvaMisure(){
   wzSalva(); wzChiudiScheda();
   wzToast(msg || (locMisurato(l) ? (restano?`Salvato, ${restano===1?'ne manca una':'ne mancano '+restano}`:'Salvato: tutte le stanze hanno le misure') : 'Salvato, senza misure'));
 }
+/* scrivere un lavoro che nell'elenco non c'è
+   dove: 'casa' (tutta la casa), 'qui' (la stanza scelta), 'listino' (la pagina "I miei prezzi") */
+const CONTA_IO={'a corpo':['a corpo','€ a corpo'], pz:['pezzi','€ al pezzo'], ore:['ore','€ all’ora'], 'm²':['m²','€ al m²'], ml:['metri','€ al ml']};
+let _scr=null;
+const scrAuto=()=>CONTA_APP.includes(_scr.conta);
+const scrStanze=()=>_scr.dove==='qui' ? [wzLoc()] : doc.locali;
+const scrQ=()=>_scr.conta==='a corpo' ? 1 : (scrAuto() ? scrStanze().reduce((a,l)=>{ const s=locSup(l); return a+(s?s[_scr.conta]:0); },0) : _scr.q);
+function scrDett(){
+  const c=_scr.conta, lis=_scr.dove==='listino';
+  if(scrAuto()){
+    if(lis) return 'I metri li conta l’app in ogni preventivo.';
+    const st=scrStanze(), mis=st.filter(locMisurato).length, senza=st.length-mis;
+    return `${prF2(scrQ())} ${SU_LBL[c]}${_scr.dove==='casa'?` in ${stanze(mis)}`:''}.${senza?` ${senza===1?'Una stanza è':senza+' stanze sono'} senza misure: lì scrivi l’importo.`:''}`;
+  }
+  if(lis) return c==='a corpo' ? 'Un importo unico.' : 'Quanti sono lo scrivi nel preventivo.';
+  const n=_scr.dove==='qui' && String(wzLoc().nome||'').trim();
+  return (c==='a corpo'?'Un importo unico, ':'Vale ')+(_scr.dove==='qui' ? (n?`solo per ${n}`:'solo per questa stanza') : 'una volta sola per tutta la casa')+'.';
+}
+function wzScrivi(dove, conta){
+  const mis= dove==='listino' || (dove==='qui' ? locMisurato(wzLoc()) : doc.locali.some(locMisurato));
+  _scr={dove, conta:conta||'a corpo', nome:'', q:0, p:0};
+  const chip=(k,t)=>`<button type="button" class="wz-chip${k===_scr.conta?' on':''}" data-sc-conta="${k}" aria-pressed="${k===_scr.conta}">${t}</button>`;
+  wzFoglio(`<div class="wz-sh-head"><h3>Scrivi un lavoro</h3><button type="button" class="q-x" data-sh="close" aria-label="Chiudi">${ico('x')}</button></div>
+    <div class="wz-field"><label class="wz-lbl" for="scNome">Che lavoro è?</label><input class="wz-input" id="scNome" data-sc="nome" maxlength="90" placeholder="Es. ${mis?'Rimozione carta da parati':'Nicchia in cartongesso'}" autocomplete="off" enterkeyhint="done"><p class="sc-d warn" id="scErr" role="alert"></p></div>
+    ${mis?`<div class="wz-field"><span class="wz-lbl">Lo conta l’app, dai metri di</span><div class="wz-chips">${CONTA_APP.map(k=>chip(k,k)).join('')}</div></div>`:''}
+    <div class="wz-field"><span class="wz-lbl">${mis?'Oppure lo conti tu':'Come si conta?'}</span><div class="wz-chips">${Object.keys(CONTA_IO).map(k=>chip(k,CONTA_IO[k][0])).join('')}</div>
+      <p class="sc-d" id="scDett"></p></div>
+    <div id="scConto"></div>
+    <button type="button" class="btn btn-primary btn-full" data-sh="scritto" id="scOk">Aggiungi</button>`, 'scrivi');
+  scrConto(); wzEl('scNome').focus();
+}
+// quanti e a che prezzo: cambia con il modo di contare, senza toccare il nome già scritto
+function scrConto(){
+  const c=_scr.conta, uni= scrAuto() ? euLav({su:c}) : CONTA_IO[c][1], q= !scrAuto() && c!=='a corpo' && _scr.dove!=='listino';
+  document.querySelectorAll('[data-sc-conta]').forEach(b=>{ const on=b.dataset.scConta===c; b.classList.toggle('on',on); b.setAttribute('aria-pressed',on); });
+  wzEl('scDett').textContent=scrDett();
+  const b=wzEl('scConto'); b.innerHTML=`${q?`<label class="wz-hall sc-q"><span>${c==='ore'?'Quante ore':(c==='pz'?'Quanti pezzi':(c==='ml'?'Quanti metri':'Quanti m²'))}</span><input class="wz-input" data-sc="q" inputmode="decimal" enterkeyhint="done" autocomplete="off" value="${_scr.q?prIn(_scr.q):''}" placeholder="0"></label>`:''}
+    <div data-rbox><div class="lv-n"><input data-rv data-sc="p" inputmode="decimal" enterkeyhint="done" autocomplete="off" value="${_scr.p?prIn(_scr.p):''}" placeholder="0" aria-label="Prezzo"><span>${uni}</span></div><div class="righ" data-righ="${c==='a corpo'?'corpo':'prezzo'}"></div></div>`;
+  righTutti(b); scrTot();
+}
+function scrTot(){ const t= _scr.dove==='listino' ? 0 : scrQ()*_scr.p; wzEl('scOk').textContent= t>0 ? `Aggiungi, ${soldi(t)}` : 'Aggiungi'; }
+const idMio=()=>'m'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+// Mette nel preventivo un lavoro contato dall'app: in una stanza (l) o in tutte.
+function wzMettiMio(x, p, l){
+  doc.prezzi.miei=mieiLav(doc.prezzi).filter(y=>y.id!==x.id).concat({id:x.id, nome:x.nome, su:x.su}); doc.prezzi[x.id]=p;
+  if(l) l.lav[x.id]=true; else { doc.locali.forEach(y=>{ y.lav[x.id]=true; }); doc.tutti.lav[x.id]=true; }
+}
+function wzTogliMio(id){
+  const n=doc.locali.filter(l=>l.lav[id]).length;
+  if(n>1 && !confirm(`È acceso in ${n} stanze: lo tolgo da tutto il preventivo?`)) return;
+  doc.prezzi.miei=mieiLav(doc.prezzi).filter(x=>x.id!==id); delete doc.prezzi[id]; delete doc.tutti.lav[id];
+  doc.locali.forEach(l=>{ delete l.lav[id]; delete l.prezzi[id]; delete l.corpo[id]; });
+  wzAperta=null; wzSalva(); wzRender();
+}
+// la riga appena aggiunta si fa vedere
+function wzMostraNuova(k, dentro){
+  const el=(dentro||document).querySelector(`[data-lv="${k}"]`); if(!el) return;
+  el.classList.add('nuova'); if(el.scrollIntoView) el.scrollIntoView({block:'center'});
+}
+function wzScritto(){
+  const x=_scr, nome=x.nome.trim().replace(/\s+/g,' '), id=idMio(); let k;
+  if(!nome){ wzEl('scErr').textContent='Scrivi che lavoro è: finisce nel preventivo così.'; wzEl('scNome').focus(); return; }
+  if(x.dove==='listino'){
+    prezziOra(); const l=Store.loadListino();
+    if(scrAuto()) l.miei=mieiPuliti(l.miei).concat({id,nome,su:x.conta}); else l.mano=manoPulite(l.mano).concat({id,nome,u:x.conta});
+    l[id]=x.p; Store.saveListino(l); wzChiudiScheda(true); renderPrezzi(); wzMostraNuova('l:'+id, wzEl('prezziContent')); return;
+  }
+  const l= x.dove==='qui' ? wzLoc() : null;
+  if(scrAuto()){
+    const v=mieiRicordati().find(y=>y.nome.toLowerCase()===nome.toLowerCase() && y.su===x.conta), i=v?v.id:id;
+    wzMettiMio({id:i, nome, su:x.conta}, x.p, l); k=(l?'q:':'c:')+i;
+  } else {
+    const dest=l?l.man:doc.cantiere; dest.push({nome, q:x.conta==='a corpo'?1:x.q, u:x.conta, p:x.p}); k=(l?'h:':'g:')+(dest.length-1);
+  }
+  wzAperta=null; wzSalva(); wzChiudiScheda(); wzMostraNuova(k);
+}
 /* il cliente */
 function wzSetCliente(k, v){
   doc.cliente[k]=v;
@@ -1133,10 +1294,17 @@ function wzApriCliente(){
 
 /* ── i miei prezzi: una pagina dell'app, e un foglio la prima volta che si scelgono i lavori ── */
 let _prNuovi={}, _prT=null;
-const prezzoMio=id=> id in _prNuovi ? _prNuovi[id] : prNum(prezziListino()[id]);
-const rigaMia=x=>({k:'l:'+x.id, senzaSpunta:true, stato:'on', nome:x.nome, sotto:x.su==='battiscopa'?'al metro':'al m²', val:`${euBreve(prezzoMio(x.id))} €`, prezzo:'cambia', v:prezzoMio(x.id), tipo:'prezzo', unita:euLav(x), campo:{lst:x.id}});
-const prezziHTML=()=>`<div class="blocco">${LAVORI_STD.map(x=>rigaLav(rigaMia(x))).join('')}</div>`;
-function renderPrezzi(){ const el=wzEl('prezziContent'); if(!el) return; el.innerHTML=prezziHTML(); righTutti(el); }
+const prezzoMio=id=> id in _prNuovi ? _prNuovi[id] : prNum(eMio(id) ? Store.loadListino()[id] : prezziListino()[id]);
+const rigaMia=x=>({k:'l:'+x.id, senzaSpunta:true, stato:'on', nome:x.nome, sotto:x.u ? CONTA_IO[x.u][1].slice(2) : (eMio(x.id) ? SU_LBL[x.su] : (x.su==='battiscopa'?'al metro':'al m²')), val:`${euBreve(prezzoMio(x.id))} €`, prezzo:'cambia', v:prezzoMio(x.id), tipo:x.u==='a corpo'?'corpo':'prezzo', unita:x.u ? CONTA_IO[x.u][1] : euLav(x), campo:{lst:x.id},
+  dopo:eMio(x.id) ? `<button type="button" class="wz-link-in togli" data-pm="togli" data-id="${x.id}">Togli dai miei prezzi</button>` : ''});
+const mieiListino=()=>{ const l=Store.loadListino(); return mieiPuliti(l.miei).concat(manoPulite(l.mano)); };
+const righePrezzi=v=>v.map(x=>rigaLav(rigaMia(x))).join('');
+const prezziHTML=()=>`<div class="blocco">${righePrezzi(LAVORI_STD)}</div>`;
+function renderPrezzi(){
+  const el=wzEl('prezziContent'); if(!el) return;
+  el.innerHTML=`${prezziHTML()}<div class="q-tit2 miei">Scritti da te</div><div class="blocco">${righePrezzi(mieiListino())}<button type="button" class="vo agg" data-pm="scrivi"><span class="vo-t">Scrivi un lavoro<span>lo ritrovi in ogni preventivo nuovo</span></span>${ico('piu')}</button></div>`;
+  righTutti(el);
+}
 function wzApriListino(primaVolta){
   wzAperta=null;
   wzFoglio(`<div class="wz-sh-head"><h3>I tuoi prezzi</h3><button type="button" class="q-x" data-sh="close" aria-label="Chiudi">${ico('x')}</button></div>
@@ -1153,6 +1321,12 @@ function prezziOra(){
   if(doc && wzStep) wzSalva();
 }
 function prezziClick(e){
+  const pm=e.target.closest('[data-pm]');
+  if(pm){
+    if(pm.dataset.pm==='scrivi'){ wzScrivi('listino'); return true; }
+    prezziOra(); const l=Store.loadListino(), id=pm.dataset.id, via=a=>a.filter(x=>x.id!==id);
+    l.miei=via(mieiPuliti(l.miei)); l.mano=via(manoPulite(l.mano)); delete l[id]; Store.saveListino(l); wzAperta=null; renderPrezzi(); return true;
+  }
   const ap=e.target.closest('[data-apri^="l:"]'); if(!ap) return false;
   wzAperta= wzAperta===ap.dataset.apri ? null : ap.dataset.apri;
   const f=wzEl('prezziFoglio'), sh=wzEl('wzSheet');
@@ -1162,7 +1336,7 @@ function prezziClick(e){
 function prezziInput(e){
   const t=e.target, id=t.dataset.lst; if(!id) return false;
   prezzoCambia(id, prNum(t.value)); righDaCampo(t);
-  const r=t.closest('.lv'), o=rigaMia(LAVORI_STD.find(x=>x.id===id)); if(r) r.querySelector('.lv-r').innerHTML=rigaTesta(o);
+  const r=t.closest('.lv'), o=rigaMia(LAVORI_STD.concat(mieiListino()).find(x=>x.id===id)); if(r) r.querySelector('.lv-r').innerHTML=rigaTesta(o);
   return true;
 }
 
@@ -1171,6 +1345,10 @@ function wzSheetInput(e){
   const t=e.target, d=t.dataset;
   if(prezziInput(e)) return;
   if(d.cli){ wzSetCliente(d.cli, t.value); return; }
+  if(d.sc){
+    if(d.sc==='nome'){ _scr.nome=t.value; wzEl('scErr').textContent=''; return; }
+    _scr[d.sc]=prNum(t.value); if(d.sc==='p') righDaCampo(t); scrTot(); return;
+  }
   if(d.smis){
     const l=wzLocMis(), kv=wzEl('mKv'); if(!l || !kv) return;
     kv.innerHTML=wzKv(locSup(Object.assign({}, l, {L:misNum(wzEl('mL').value), W:misNum(wzEl('mW').value), H:misNum(wzEl('mH').value)||doc.H||H_BASE})));
@@ -1179,16 +1357,20 @@ function wzSheetInput(e){
 function wzSheetClick(e){
   if(prezziClick(e)) return;
   const cn=e.target.closest('[data-clinoto]'); if(cn){ wzUsaCliente(cn.dataset.clinoto); const poi=_wzDopo; wzApriCliente(); _wzDopo=poi; return; }
+  const sc=e.target.closest('[data-sc-conta]'); if(sc){ _scr.conta=sc.dataset.scConta; scrConto(); return; }
   const a=e.target.closest('[data-sh]'); if(!a) return;
   const act=a.dataset.sh;
   if(act==='close') wzChiudiScheda();
   else if(act==='salva-mis') wzSalvaMisure();
+  else if(act==='scritto') wzScritto();
   else if(act==='nome'){
     const ti=document.querySelector('.wz-sh-title'); if(ti) ti.value=a.dataset.n;
     document.querySelectorAll('.wz-sheet .wz-chip').forEach(c=>c.classList.toggle('on', c===a));
     const L=wzEl('mL'); if(L && !L.value) L.focus();
   }
   else if(act==='firma-pdf'){ wzChiudiScheda(true); wzPdf(); }
+  else if(act==='firma-link'){ wzChiudiScheda(true); Invio.prepara(); }
+  else if(act==='impresa-ok') Invio.impresaOk();
   else if(act==='firma-qui'){
     wzChiudiScheda(true);
     if(!confermaControlli(doc)) return;
@@ -1214,7 +1396,7 @@ function wzInit(){
   // scheda misure: Invio (anche dal laser) passa alla casella dopo, poi salva
   if(sh) sh.addEventListener('keydown', e=>{
     if(e.key!=='Enter') return;
-    if(e.target.matches && e.target.matches('[data-rv]')){ e.preventDefault(); e.target.blur(); return; }
+    if(e.target.matches && e.target.matches('[data-rv],[data-sc]')){ e.preventDefault(); e.target.blur(); return; }
     const dopo={mL:'mW', mW:'mH', wzNome:'wzInd', wzInd:'wzTel', wzTel:'wzMail'}[e.target.id];
     if(dopo){ e.preventDefault(); const n=wzEl(dopo); if(n) n.focus(); }
     else if(e.target.id==='mH'){ e.preventDefault(); wzSalvaMisure(); }

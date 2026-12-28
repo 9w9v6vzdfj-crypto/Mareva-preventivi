@@ -2,7 +2,8 @@
 
 ## ✅ Fatto
 
-- **Regole Firestore pubblicate** (verificato): ogni utente legge/scrive solo
+- **Regole Firestore pubblicate** (la prima versione, verificato; quelle nuove
+  per il link vanno ripubblicate, vedi sotto): ogni utente legge/scrive solo
   i propri dati; la **sincronizzazione cloud è attiva**. Nel menu account
   (in alto a destra) lo stato deve dire "☁️ Sincronizzato · HH:MM".
 - **Login Google: rinunciato per scelta** — il bottone è stato rimosso dal
@@ -16,18 +17,22 @@
    GitHub Pages del sito (es. `TUOACCOUNT.github.io`).
 3. Ripristina il bottone in `index.html` (è lì, commentato, con le istruzioni).
 
-## Firma a distanza (con un link)
+## Firma da lontano (con un link) — l'app è pronta, va accesa
 
-Per ora il cliente firma col dito sul telefono dell'impresa, oppure a penna sul
-PDF. Il passo dopo è mandargli un link: apre il preventivo sul **suo** telefono e
-firma lì, senza app e senza registrarsi. Serve una parte online in più:
-
-1. ⬜ Una pagina pubblica del preventivo con un codice segreto nel link, che
-   scade e si può annullare.
-2. ⬜ Un posto online dove il cliente può scrivere **solo** la sua firma (regole
-   Firestore nuove, o una funzione sul server).
-3. ⬜ Il ritorno nell'app: stato "Firmato", data e avviso.
-4. ⬜ Testo per la privacy e valore della firma, da far vedere al professionista.
+1. ⬜ **Ripubblica `firestore.rules`** (senza questo passo l'app dice "I link non
+   sono ancora attivi"; tutto il resto funziona come prima):
+   1. apri la [pagina delle regole](https://console.firebase.google.com/project/facile-preventivo/firestore/rules)
+      ed entra con l'account Google del progetto;
+   2. cancella tutto il testo che c'è e incolla quello di `firestore.rules`;
+   3. tocca **Pubblica**.
+   Con le stesse regole serve l'email confermata, che l'app chiede già per entrare.
+2. ⬜ **Valore della firma, da vedere col professionista**: è una firma elettronica
+   semplice. Se il cliente è un privato e firma a distanza può valere come
+   *contratto a distanza* (Codice del Consumo): informazioni da dare prima e 14
+   giorni per ripensarci, con delle eccezioni.
+3. Da valutare più avanti: un avviso sul telefono quando arriva la firma ad app
+   chiusa (oggi il cliente, dopo aver firmato, può avvisare con un tocco su
+   WhatsApp, e l'app la trova appena si apre).
 
 ## Per la vendita
 
@@ -45,10 +50,8 @@ firma lì, senza app e senza registrarsi. Serve una parte online in più:
      devono combaciare con quelle mostrate nel paywall dell'app). Copia i
      due **price ID** (`price_…`, non sono segreti) e passali a Claude:
      verranno inseriti in `STRIPE_PREZZI` e il paywall si accende.
-  4. ⬜ **Ri-pubblica `firestore.rules`** (aggiornate con le collezioni
-     dell'estensione E con il requisito email verificata). Nota: fallo DOPO
-     aver confermato la tua email nell'app, altrimenti la sync del tuo
-     account resta bloccata finché non la confermi.
+  4. ⬜ Le regole per l'estensione sono già dentro `firestore.rules`: basta la
+     pubblicazione del punto "Firma da lontano".
   5. ⬜ Test in sandbox con carta di prova `4242 4242 4242 4242`, poi
      passaggio alle chiavi live per incassare davvero.
 - **Legale (GDPR)** — ✅ bozze pubblicate: `privacy.html` e `termini.html`,

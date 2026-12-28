@@ -67,7 +67,7 @@ const Pianta=(function(){
 
   /* ── utilità ── */
   const f2=prF2, f1=prF1;
-  const num=v=>misNum(v);          // metri; un intero da 100 in su è in centimetri (340 → 3,40)
+  const num=v=>misNum(v);          // metri; un intero è in centimetri (340) o millimetri (3400)
   // porte e finestre: 80 → 0,80 m (centimetri), 1200 → 1,20 m (millimetri)
   const numAp=v=>{ const n=prDec(v); return n>=500 ? n/1000 : (n>=10 ? n/100 : n); };
   const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -279,8 +279,9 @@ const Pianta=(function(){
       return {locId:r.data?r.data.locId:null, rect:rettangoli(r,i), lx:(r.lc.gx+.5)*CELL, ly:(r.lc.gy+.5)*CELL,
               w:(r.maxx-r.minx+1)*CELL, h:(r.maxy-r.miny+1)*CELL};
     });
-    const K=metriPerUnita();
-    const inf=infissi.filter(f=>muroDi(f)).map(f=>({tipo:f.tipo, o:f.o, x:f.x, y:f.y, half:f.w/2/K, v:f.verso||0}));
+    // con una misura sbagliata (un muro di 100 m) porte e finestre restano comunque riconoscibili
+    const K=metriPerUnita(), minimo=Math.max(x1-x0,y1-y0)/80;
+    const inf=infissi.filter(f=>muroDi(f)).map(f=>({tipo:f.tipo, o:f.o, x:f.x, y:f.y, half:Math.max(f.w/2/K, minimo), v:f.verso||0}));
     const qt=quoteValide().map(q=>Object.assign({d:false},q)).concat(dedotte.map(q=>Object.assign({d:true},q)))
       .map(q=>({o:q.o, x:q.o==='H'?(q.a+q.b)/2:q.c, y:q.o==='H'?q.c:(q.a+q.b)/2, txt:f2(q.val)+' m', d:q.d}));
     return {box:[x0,y0,x1,y1], muri:muriVisti().map(w=>[w.x1,w.y1,w.x2,w.y2]), vani:virtuali.map(w=>[w.x1,w.y1,w.x2,w.y2]), stanze, inf, quote:qt, inScala, cell:CELL};
@@ -1104,7 +1105,8 @@ const Pianta=(function(){
     const lv=lineeEVincoli(esclLoc, esclQuota);
     let num_=0, den=0;
     [[lv.X,lv.vx],[lv.Y,lv.vy]].forEach(([L,vv])=>vv.forEach(c=>{ const u=L[c.b]-L[c.a]; if(u>0){ num_+=c.val; den+=u; } }));
-    if(!den || !(val>0)) return null;
+    if(!(val>0)) return null;
+    if(!den) return val>30 ? `${cosa} è ${f2(val)} m: tanto per una casa. È giusta?` : null;      // la prima misura decide la scala di tutto il disegno
     const stima=(b-a)*num_/den-spess;
     if(!(stima>0) || (val<=stima*2 && val>=stima/2)) return null;
     return `Nel disegno ${cosa.toLowerCase()} sembra circa ${f2(stima)} m. Confermi ${f2(val)} m?`;
@@ -1233,7 +1235,7 @@ const Pianta=(function(){
   const riga=(a,b)=>{ ctx.beginPath(); ctx.moveTo(a.x,a.y); ctx.lineTo(b.x,b.y); ctx.stroke(); };
   // Porte e finestre: il varco nel muro con le spalle, l'anta con l'arco, i vetri.
   function disegnaInfisso(f, T, t, K){
-    const half=f.w/2/K, hor=f.o==='H', p=(l,n)=> hor ? {x:l.x, y:l.y+n} : {x:l.x+n, y:l.y};
+    const half=Math.max(f.w/2/K, 4/view.s), hor=f.o==='H', p=(l,n)=> hor ? {x:l.x, y:l.y+n} : {x:l.x+n, y:l.y};
     const A=hor?{x:f.x-half,y:f.y}:{x:f.x,y:f.y-half}, B=hor?{x:f.x+half,y:f.y}:{x:f.x,y:f.y+half}, a=toScreen(A), b=toScreen(B);
     ctx.lineCap='butt';
     if(sposta && infissi[sposta.fi]===f){ ctx.strokeStyle=t.ghiaccio; ctx.globalAlpha=.35; ctx.lineWidth=T+18; riga(a,b); ctx.globalAlpha=1; }
@@ -2280,8 +2282,8 @@ const Pianta=(function(){
   $('quotaForm').addEventListener('submit', e=>{
     e.preventDefault(); clearTimeout(rafficaT);      // l'Invio del laser e la fine della raffica sono la stessa lettura
     if(!qVal.value){ toast('Scrivi la misura in metri'); return; }
-    const tondo=/^\s*\d+\s*$/.test(qVal.value) ? num(qVal.value) : 0;
-    if(tondo>=20 && tondo<100){ chiediQui(`Hai scritto ${tondo}: centimetri o metri?`, [[`${f2(tondo/100)} m`, tondo/100], [`${f2(tondo)} m`, tondo]]); return; }
+    const d=misDubbia(qVal.value);                   // il laser manda i millimetri: non serve chiedere
+    if(d && !(d[0]>=1000 && quotaModal.classList.contains('laser'))){ chiediQui(`Hai scritto ${d[0]}: ${d[1]} o ${d[3]}?`, [[`${f2(d[2])} m`, d[2]], [`${f2(d[4])} m`, d[4]]]); return; }
     const v=num(qVal.value); if(!v){ toast('Scrivi la misura in metri'); return; }
     if(giro && giro.alt){
       if(v>12){ toast('Altezza troppo grande: controlla la misura'); return; }
@@ -2316,7 +2318,7 @@ const Pianta=(function(){
   $('qConf').addEventListener('click', e=>{
     const b=e.target.closest('[data-k]'), r=b && risposte[+b.dataset.k]; if(!r) return;
     if(r[2]){ salvaQuota(r[1], r[2]); return; }
-    if(certa) certa.t=0; qVal.value=f2(r[1]); aggNum(); scordaConflitto(); inviaQuota();
+    certa={v:r[1], t:0}; qVal.value=f2(r[1]); aggNum(); scordaConflitto(); inviaQuota();
   });
   qVal.addEventListener('input', scordaConflitto);
   $('qDel').addEventListener('click', ()=>salvaQuota(0));

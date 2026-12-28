@@ -18,8 +18,15 @@ totale dove il cliente firma col dito sul telefono dell'impresa; la firma si sal
 come punti (`doc.firma`: tratti, nome, data, totale accettato), entra nel PDF e il
 preventivo passa ad accettato. Un preventivo firmato si apre in sola lettura: per
 cambiarlo si conferma, la firma si toglie e torna una bozza. "Vuole il PDF" apre il
-PDF da inviare o stampare, da firmare a penna. Una firma a distanza con un link
-non c'è ancora (vedi `DA-FARE.md`).
+PDF da inviare o stampare, da firmare a penna.
+
+**Firma da lontano** (`invio.js`, `link.js`, `firma.html`): "È lontano" mette
+online il preventivo cifrato e dà un link da mandare con WhatsApp. Il cliente lo
+apre nel suo browser, legge tutto (pianta, lavori, conti, rate) e firma col dito,
+senza app e senza registrarsi. La firma arriva da sola nell'elenco ("Ha appena
+firmato"). Finché il link è fuori il preventivo si guarda e basta: per cambiarlo
+il link si ferma, e quando lo si rimanda l'indirizzo resta lo stesso. Il link scade
+con la validità del preventivo.
 
 Le misure si scrivono al primo passo (in riga, o toccando la stanza sulla
 pianta) e sono facoltative. Al passo Lavori, in cima, i lavori **"in tutti i
@@ -38,7 +45,10 @@ pratiche…). Nella scheda del locale:
 - **infissi** col disegno tecnico in prospetto (funzione pura `disegnoInfisso`:
   "V" tratteggiata col vertice sul lato cerniere, vasistas, anta-ribalta,
   scorrevole, fissa, quote in mm); la loro superficie è tolta dalle pareti;
-- **lavorazioni scritte a mano** (quantità, unità, prezzo) e **note** del locale.
+- **lavori scritti a mano** quando nell'elenco non ci sono ("Scrivi un lavoro"):
+  a misura (l'app conta i metri quadri di pavimento, pareti, soffitto o il
+  battiscopa), a pezzi o a corpo; si possono tenere tra **I miei prezzi** per i
+  preventivi dopo (`prezzi.miei`, `listino.mano`). In più le **note** del locale.
 
 Battiscopa e rivestimento si calcolano dal perimetro, porte escluse; dove si
 posa il rivestimento non si conta la tinteggiatura. Lavorazioni a mano, clienti,
@@ -67,8 +77,9 @@ le ricavate si ricalcolano sempre, così correggendo un muro la stanza lo segue.
 Dividendo una stanza la misura scritta resta sul muro intero; togliendo un muro
 i lavori delle due stanze si uniscono; le stanze tolte escono dal preventivo ma
 tornano se si richiudono nello stesso punto (`pianta.perse`). Nelle misure un
-intero da 100 in su è in centimetri (340 → 3,40 m); negli importi il punto è
-delle migliaia (1.500).
+intero da 100 in su è in centimetri (340 → 3,40 m) e da 1000 in su in millimetri
+(3500 → 3,50 m); nei casi dubbi l'app chiede (`misDubbia`). Negli importi il punto
+è delle migliaia (1.500).
 
 **Giro delle misure** ("Misura i muri", o toccando un «?» sulla pianta): su uno
 schermo scuro l'app passa da un muro all'altro con una tastiera propria (o il laser) e chiede solo i lati che non si ricavano dagli altri
@@ -106,6 +117,10 @@ Pages).
 | `preventivo.js` | Il preventivo: modello dati, calcoli, Lavori e Costi sulla pianta, righello, PDF |
 | `pianta.js` | Il foglio di disegno: riconoscimento stanze, misure, porte/finestre, messa in scala, 3D |
 | `firma.js` | La firma del cliente col dito e la pagina "Firmato" |
+| `invio.js` | Il link per firmare da lontano, lato impresa: manda, ferma, riceve la firma |
+| `link.js` | Cifratura e archivio online del link (lo usano l'app e la pagina del cliente) |
+| `firma.html`, `cliente.js` | La pagina che apre il cliente: legge e firma |
+| `firestore.rules` | Chi può leggere e scrivere online: vanno pubblicate a mano (vedi `DA-FARE.md`) |
 | `foto.js` | Foto dei locali, tenute sul dispositivo |
 | `style.css` | Stili e colori (il modo sole è `body.sole`) |
 | `font/` | Caratteri dentro l'app, con le licenze (OFL): funzionano offline |
@@ -136,6 +151,17 @@ account diverso, i dati del precedente vengono messi da parte
 (`mv_saved_<uid>`) e ripristinati al suo ritorno. Backup manuale:
 esporta/ripristina JSON dalla pagina Impostazioni.
 
+**Il link per firmare**: `firma.html#segreto`. Il segreto (22 lettere e numeri a
+caso) sta dopo il `#`, che il browser non manda a nessun server; da lì si ricavano
+l'indirizzo della busta (`firme/{sha256}`) e la chiave AES-GCM. Online ci sono due
+documenti cifrati: il preventivo, che si crea e si toglie ma non si cambia, e la
+firma, che si scrive una volta sola e soltanto se il cliente ha letto quella
+versione e non è scaduta (`firestore.rules`). L'app accetta una firma solo se
+l'impronta del contenuto è quella che aveva mandato, e scrive il **suo** totale.
+Foto, telefono ed email del cliente non partono. La copia online si toglie quando
+si modifica, si elimina o si rifiuta il preventivo (senza internet resta in coda,
+`mv_linkvia`) e trenta giorni dopo la scadenza.
+
 ## Test
 
 ```bash
@@ -145,16 +171,18 @@ node test-app.js
 Regola: **non si rilascia se non è tutto verde**. Il workflow GitHub Actions
 (`.github/workflows/test.yml`) esegue la suite su ogni push e pull request.
 
-- I test caricano `app.js`, `foto.js`, `firma.js`, `preventivo.js` e `pianta.js` in una sandbox (`node:vm`) con
+- I test caricano i file dell'app (`FILES`, in cima al file) in una sandbox (`node:vm`) con
   stub del DOM: avvio con memoria vuota/corrotta/vecchio formato, calcoli
   (superfici, infissi, totali), contenuti e determinismo del PDF, escape HTML,
   salvataggio e listino, backup, sync, guida, abbonamento, isolamento account,
   pianta senza schermo (stanze→locali, porte, messa in scala, PDF), i 9 errori
-  dell'audit su importi e misure, firma e rate, elenco dei file per l'offline.
+  dell'audit su importi e misure, firma e rate, elenco dei file per l'offline, il
+  link (niente di leggibile online, stessi conti del PDF, firma valida solo sul
+  preventivo mandato, regole di `firma.html`).
 
 ## Rilascio
 
 1. Test tutti verdi (`node test-app.js`).
-2. Bumpa `CACHE` in `sw.js` e il `?v=` di script e CSS in `index.html` (es. `facile-preventivo-v14` → `v15`): è il
+2. Bumpa `CACHE` in `sw.js` e il `?v=` di script e CSS in `index.html` e `firma.html` (es. `facile-preventivo-v14` → `v15`): è il
    cache-busting che fa arrivare la nuova versione agli utenti.
 3. Pubblica i file statici.
