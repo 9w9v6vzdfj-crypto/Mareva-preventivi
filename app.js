@@ -5,14 +5,7 @@
 //  Se Firebase non è disponibile (offline / CDN irraggiungibile), l'app
 //  funziona comunque in locale, esattamente come prima.
 // ══════════════════════════════════════════════════════════
-const firebaseConfig = {
-  apiKey: "AIzaSyDaPd_AB4ju0MjaK_9Ksbgj9TvFAU4_qMk",
-  authDomain: "facile-preventivo.firebaseapp.com",
-  projectId: "facile-preventivo",
-  storageBucket: "facile-preventivo.firebasestorage.app",
-  messagingSenderId: "747632433989",
-  appId: "1:747632433989:web:6cd4464e0919488398bc2c"
-};
+// (firebaseConfig sta in link.js: lo usa anche la pagina del cliente)
 let currentUser = null;
 let _justCreated = false;
 
@@ -147,7 +140,7 @@ function preparaDatiPerUtente(uid){
   if(typeof localStorage==='undefined' || !uid) return;
   const attuale = localStorage.getItem('mv_uid') || '';
   if(attuale === uid) return;
-  const KEYS_DATI = ['mv_prev','mv_impresa','mv_listino','mv_del','mv_mod','mv_stat','mv_abbo'];
+  const KEYS_DATI = ['mv_prev','mv_impresa','mv_listino','mv_del','mv_mod','mv_stat','mv_abbo','mv_linkvia'];
   if(attuale){
     // metti da parte i dati dell'account precedente (restano sul dispositivo)
     const stash={};
@@ -254,6 +247,7 @@ function nuovoPreventivo(via){
 function apriPrev(id){
   const p=preventivi.find(x=>String(x.id)===String(id));
   if(p && p.v===2 && p.firma && typeof Firma!=='undefined'){ Firma.fatto(p); return; }   // firmato: si guarda, non si cambia per sbaglio
+  if(p && Invio.fuori(p)){ Invio.mostra(p.id); return; }                                   // il cliente ce l'ha in mano: prima si ferma il link
   if(wzApri(id)) goPage('nuovo');
 }
 /* La fascia in alto del telefono prende il colore della schermata aperta. */
@@ -796,7 +790,8 @@ async function stampaPDF(){
 // Prima pagina: chi è da richiamare, poi gli ultimi preventivi. I vecchi non contano.
 let filtroStato='tutti', cercaTesto='';
 const STATI={bozza:'Bozza', inviato:'Inviato', accettato:'Accettato', rifiutato:'Rifiutato'};
-const statoTesto=p=> p.stato==='accettato' && p.firma ? 'Firmato' : (STATI[p.stato]||'Bozza');
+const conLink=p=>typeof Invio!=='undefined' && Invio.fuori(p);       // il cliente ha il link e non ha ancora firmato
+const statoTesto=p=> p.stato==='accettato' && p.firma ? 'Firmato' : conLink(p) && p.stato==='inviato' ? (Invio.scaduto(p)?'Link scaduto':'Da firmare') : (STATI[p.stato]||'Bozza');
 const giorniDa=ts=>Math.floor((Date.now()-ts)/864e5);
 const daRichiamare=p=>p.stato==='inviato' && p.inviatoIl>0 && giorniDa(p.inviatoIl)>=7;
 function aggStats(){
@@ -838,9 +833,11 @@ function renderLista(){
     return;
   }
   const scelti=validi.filter(p=>filtroStato==='tutti' || (p.stato||'bozza')===filtroStato);
-  const richiamo= filtroStato==='tutti' ? scelti.filter(daRichiamare) : [], altri=scelti.filter(p=>!richiamo.includes(p));
+  const firmati= filtroStato==='tutti' ? scelti.filter(p=>p.firma && p.firma.via && !p.firma.vista) : [];       // firme arrivate dal link, non ancora guardate
+  const richiamo= filtroStato==='tutti' ? scelti.filter(p=>daRichiamare(p) && !firmati.includes(p)) : [], altri=scelti.filter(p=>!richiamo.includes(p) && !firmati.includes(p));
   const valAcc=validi.filter(p=>p.stato==='accettato').reduce((s,p)=>s+(p.totale||0),0);
   c.innerHTML=
+    (firmati.length?`<h2 class="gruppo nuovi">${ico('check')}${firmati.length===1?'Ha appena firmato':'Hanno appena firmato'}</h2>${blocco(firmati)}`:'')+
     (richiamo.length?`<h2 class="gruppo">Da richiamare</h2>${blocco(richiamo)}`:'')+
     `<h2 class="gruppo">${filtroStato==='tutti'?'Ultimi':FILTRI.find(f=>f[0]===filtroStato)[1]}</h2>`+
     (validi.length>3 && FILTRI.length>2 ? `<div class="filtri" role="group" aria-label="Mostra">${FILTRI.map(f=>`<button type="button" class="filtro${filtroStato===f[0]?' on':''}" aria-pressed="${filtroStato===f[0]}" onclick="setFiltro('${f[0]}')">${f[1]} <b>${f[2]}</b></button>`).join('')}</div>` : '')+
@@ -871,12 +868,13 @@ function azioniPrev(id){
   wzFoglio(`<div class="wz-sh-head"><h3>${esc(nomeCliente(p))||'Senza nome'}</h3><button type="button" class="q-x" data-sh="close" aria-label="Chiudi">${ico('x')}</button></div>
     <p class="wz-lead">${esc(numDoc(p.numero))}, ${esc(p.data||'')}</p>
     <div class="azioni"><div class="seg-st" role="group" aria-label="Stato">${Object.keys(STATI).map(k=>`<button type="button" class="${(p.stato||'bozza')===k?'on':''}" aria-pressed="${(p.stato||'bozza')===k}" onclick="azPrev('${k}','${i}')">${k==='accettato'&&p.firma?'Firmato':STATI[k]}</button>`).join('')}</div>
-    ${az('foglio','Vedi il PDF','pdf')}${az('copia','Usa come modello','modello')}${tel.length>5?`<a class="az" href="tel:${tel}" style="color:inherit;text-decoration:none">${ico('tel')}<span>Chiama ${esc(p.cliente.tel)}</span></a>`:''}${az('cestino','Elimina','elimina','via')}</div>`);
+    ${Invio.fuori(p)?az('invia',Invio.scaduto(p)?'Prepara un link nuovo':'Manda di nuovo il link','link'):''}${az('foglio','Vedi il PDF','pdf')}${az('copia','Usa come modello','modello')}${tel.length>5?`<a class="az" href="tel:${tel}" style="color:inherit;text-decoration:none">${ico('tel')}<span>Chiama ${esc(p.cliente.tel)}</span></a>`:''}${az('cestino','Elimina','elimina','via')}</div>`);
 }
 function azPrev(cosa,id){
   if(STATI[cosa]){ cambiaStato(id,cosa); azioniPrev(id); return; }
   wzChiudiScheda(true);
   if(cosa==='pdf') pdfById(id);
+  else if(cosa==='link') Invio.mostra(id);
   else if(cosa==='modello') duplicaPrev(id);
   else if(cosa==='elimina') elimina(id);
 }
@@ -887,10 +885,14 @@ function cambiaStato(id,stato){
   if(!p || (p.stato||'bozza')===stato) return;
   if(p.firma && stato!=='accettato'){
     if(!confirm('Questo preventivo è firmato dal cliente.\nCambiando lo stato la firma si toglie. Continuo?')) return;
-    delete p.firma;
+    Invio.scorda(p); delete p.firma;
+  }
+  if(Invio.fuori(p) && (stato==='bozza'||stato==='rifiutato')){
+    if(!confirm('Il cliente ha il link per firmare: cambiando lo stato il link si spegne. Continuo?')) return;
+    Invio.scorda(p);
   }
   p.stato=stato; p.mod=Date.now(); if(stato==='inviato') p.inviatoIl=Date.now();
-  if(doc && String(doc.id)===String(id)){ doc.stato=stato; if(p.inviatoIl) doc.inviatoIl=p.inviatoIl; if(!p.firma) delete doc.firma; }
+  if(doc && String(doc.id)===String(id)){ doc.stato=stato; if(p.inviatoIl) doc.inviatoIl=p.inviatoIl; if(!p.firma) delete doc.firma; if(p.link) doc.link=p.link; else delete doc.link; }
   Store.savePreventivi(preventivi); aggStats();
 }
 
@@ -912,7 +914,9 @@ function eliminaVecchi(){
   renderLista(); aggStats();
 }
 function elimina(id){
-  if(!confirm('Eliminare questo preventivo?'))return;
+  const p=preventivi.find(p=>String(p.id)===String(id));
+  if(!confirm(Invio.fuori(p)?'Eliminare questo preventivo?\nIl cliente ha il link per firmarlo: smette di funzionare.':'Eliminare questo preventivo?'))return;
+  Invio.scorda(p);
   preventivi=preventivi.filter(p=>String(p.id)!==String(id));
   Store.savePreventivi(preventivi);
   Store.segnaEliminato('prev', id); // per la sync: eliminato anche sul cloud
@@ -958,7 +962,7 @@ function importaBackup(file){
     try{
       const data=JSON.parse(reader.result);
       if(!data || typeof data!=='object') throw new Error('Formato non valido');
-      if(Array.isArray(data.preventivi)) preventivi=data.preventivi;
+      if(Array.isArray(data.preventivi)){ Invio.mancanti(preventivi, data.preventivi); preventivi=data.preventivi; }
       if(data.impresa && typeof data.impresa==='object') impresa=data.impresa;
       if(data.listino && typeof data.listino==='object') Store.saveListino(data.listino);
       Store.savePreventivi(preventivi);

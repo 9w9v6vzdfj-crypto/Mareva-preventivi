@@ -16,13 +16,16 @@
 .legal .box{background:var(--white);border:1.5px solid var(--border);border-radius:10px;padding:12px 14px;margin:10px 0}
 .legal a{color:var(--accent)}
 .legal .back{display:inline-block;margin-bottom:18px;font-weight:600;text-decoration:none}
+/* chi arriva dalla pagina di un preventivo non ha l'app */
+.legal:has(#cliente:target) .back{display:none}
+#cliente{scroll-margin-top:16px}
 </style>
 </head>
 <body>
 <div class="legal">
 <a class="back" href="index.html">← Torna all'app</a>
 <h1>Informativa sulla privacy</h1>
-<div class="sub">Facile Preventivo · Ultimo aggiornamento: luglio 2026</div>
+<div class="sub">Facile Preventivo · Ultimo aggiornamento: dicembre 2026</div>
 
 <h2>1. Titolare del trattamento</h2>
 <div class="box">
@@ -35,11 +38,14 @@
 <ul>
   <li><strong>Dati dell'account</strong>: indirizzo email e password (quest'ultima conservata in forma protetta dal fornitore di autenticazione), oltre ai log tecnici di accesso.</li>
   <li><strong>Dati inseriti nell'app</strong>: anagrafiche dei tuoi clienti (nome, telefono, email, indirizzo del cantiere), preventivi con misure, lavorazioni e prezzi, dati della tua impresa per l'intestazione dei PDF.</li>
+  <li><strong>Preventivi mandati con un link</strong>: quando mandi un preventivo da firmare a distanza, ne mettiamo online una copia con i dati della tua impresa, il nome del cliente, l'indirizzo del cantiere, la pianta, i lavori e gli importi (non le foto, né il telefono e l'email del cliente). Se il cliente firma si aggiungono il nome che scrive, il tratto della firma, la data e l'ora.</li>
 </ul>
 <p>L'app non raccoglie dati di navigazione, non usa cookie di profilazione né strumenti di tracciamento o marketing.</p>
 
 <h2>3. Ruoli</h2>
 <p>Per i dati del tuo account il Titolare è MOI DOM di Lyakhu Liya. Per i dati dei <em>tuoi</em> clienti che inserisci nell'app, il titolare del trattamento sei tu (professionista); MOI DOM li tratta esclusivamente per fornirti il servizio di salvataggio e sincronizzazione, in qualità di responsabile del trattamento ai sensi dell'art. 28 GDPR.</p>
+
+<p class="box" id="cliente"><strong>Hai ricevuto un preventivo da firmare?</strong> Il titolare dei tuoi dati è l'impresa che te l'ha mandato: per qualsiasi richiesta rivolgiti a lei. La pagina del preventivo non usa cookie né strumenti di tracciamento e non salva niente sul tuo telefono.</p>
 
 <h2>4. Finalità e base giuridica</h2>
 <ul>
@@ -51,8 +57,12 @@
 <h2>5. Dove stanno i dati</h2>
 <p>L'app è <strong>locale-first</strong>: i documenti sono salvati sul tuo dispositivo e funzionano anche senza connessione. Con l'accesso all'account, i dati vengono sincronizzati sui server di <strong>Google Firebase</strong> (Google Cloud EMEA Ltd.), che agisce da sub-responsabile: ogni utente può accedere esclusivamente ai propri dati. Eventuali trasferimenti extra-UE avvengono con le garanzie previste dal GDPR (clausole contrattuali standard / EU-US Data Privacy Framework di Google).</p>
 
+<p>I preventivi mandati con un link stanno sugli stessi server in forma cifrata: la chiave per leggerli è nel link, che non compare in nessun elenco pubblico. Chi riceve il link può leggere il preventivo e firmarlo: mandalo solo al tuo cliente.</p>
+
 <h2>6. Conservazione</h2>
 <p>I dati restano finché il tuo account è attivo o finché li conservi sul dispositivo. Puoi eliminare i singoli documenti in ogni momento dall'app; per la cancellazione dell'account e dei dati sincronizzati scrivi al contatto indicato sopra.</p>
+
+<p>La copia mandata con un link viene tolta quando modifichi, elimini o rifiuti il preventivo; altrimenti trenta giorni dopo la scadenza, la prima volta che apri l'app con internet. Il preventivo e la firma restano tra i tuoi documenti.</p>
 
 <h2>7. I tuoi diritti</h2>
 <p>Ai sensi degli artt. 15–22 GDPR puoi chiedere accesso, rettifica, cancellazione, limitazione, portabilità e opporti al trattamento, scrivendo a <a href="mailto:liya.lyakhu@pec.it">liya.lyakhu@pec.it</a>. Hai inoltre diritto di proporre reclamo al Garante per la protezione dei dati personali (<a href="https://www.garanteprivacy.it" target="_blank" rel="noopener">garanteprivacy.it</a>).</p>

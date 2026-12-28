@@ -8,7 +8,7 @@ const vm = require('vm');
 const path = require('path');
 const crypto = require('crypto');
 
-const FILES = ['app.js', 'foto.js', 'firma.js', 'preventivo.js', 'pianta.js'];
+const FILES = ['link.js', 'app.js', 'foto.js', 'firma.js', 'preventivo.js', 'pianta.js', 'invio.js'];
 
 let pass = 0, fail = 0;
 function check(name, ok, detail) {
@@ -147,7 +147,7 @@ try {
   boot(sb);
   const senzaNome = run(sb, 'wzSalvaOra()');   // documento vuoto: non si salva
   run(sb, `doc.cliente.nome='Anna'; wzAddLocale('Cucina'); doc.locali[0].L=4; doc.locali[0].W=3; doc.locali[0].lav.tp=true;
-           wzAggiornaListino('tp', 9); doc.prezzi.tp=9; wzSalvaOra();`);
+           doc.prezzi.tp=9; wzNelListino(); wzSalvaOra();`);
   const salvati = JSON.parse(seed.mv_prev);
   const listino = JSON.parse(seed.mv_listino);
   const nuovo = run(sb, 'wzNuovo(); doc.prezzi.tp');
@@ -577,8 +577,8 @@ prova9('8. Stanza a L: stessi m² prima e dopo la messa in scala', sb => {
   return { ok: Math.abs(prima[0] - 32.25) < .02 && Math.abs(dopo[0] - 32.25) < .02, prima, dopo };
 });
 prova9('9. Centimetri riconosciuti nelle misure', sb => {
-  const r = JSON.parse(run(sb, `JSON.stringify(['340','270','4','4,20','100,5'].map(misNum))`));
-  return { ok: JSON.stringify(r) === '[3.4,2.7,4,4.2,100.5]', r };
+  const r = JSON.parse(run(sb, `JSON.stringify(['340','270','4','4,20','100,5','3500','12000','2700'].map(misNum))`));
+  return { ok: JSON.stringify(r) === '[3.4,2.7,4,4.2,100.5,3.5,12,2.7]', r };
 });
 
 // ── Preventivo più completo (v50) ──
@@ -753,6 +753,38 @@ prova9('PDF: totale e firme vanno a pagina nuova con l\'ultima stanza; con una s
   const conta = h => [(h.match(/<tbody/g) || []).length, h.lastIndexOf('Firma impresa') < h.lastIndexOf('</table>'), (h.match(/Firma impresa/g) || []).length], a = conta(run(sb, 'buildPdfPrev(dt)')), b = conta(run(sb, 'buildPdfPrev(du)'));
   return { ok: a[0] >= 2 && a[1] && a[2] === 1 && b[0] === 1 && !b[1] && b[2] === 1, a, b };
 });
+// ── Lavori scritti a mano ──
+const DUE = `doc=normalizzaDoc({v:2,id:1,numero:'P-1',cliente:{nome:'Anna'},iva:0,sconto:0,locali:[{id:1,nome:'Sala',L:5,W:4,H:2.7},{id:2,nome:'Bagno',L:2,W:2,H:2.7}],prezzi:{}});`;
+prova9('Lavoro scritto a mano: contato dalle misure in ogni stanza, col suo nome nel PDF', sb => {
+  const r = JSON.parse(run(sb, DUE + `wzSel=null; wzMettiMio({id:'mcarta1',nome:'Rimozione <b>carta</b>',su:'pareti'}, 4, null); wzMettiMio({id:'mcorn1',nome:'Cornice',su:'perimetro'}, 10, doc.locali[0]);
+    doc=normalizzaDoc(JSON.parse(JSON.stringify(doc))); const pdf=buildPdfPrev(doc);
+    JSON.stringify({tot:docTotali(doc).sub, righe:doc.locali.map(l=>locRighe(l,doc.prezzi).map(x=>[x.nome,x.u,x.tot])), pdf:pdf.includes('Rimozione &lt;b&gt;carta&lt;/b&gt;') && !pdf.includes('<b>carta</b>'), nuova:conLavoriComuni(nuovoLocale(9,'X'),doc).lav, casa:lavoriCasa().length})`));
+  // pareti: 18*2.7=48,6 e 8*2.7=21,6 m² × 4 €; perimetro della sala 18 ml × 10 €
+  return { ok: near(r.tot, 48.6 * 4 + 21.6 * 4 + 180) && r.righe[0].length === 2 && r.righe[1].length === 1 && r.righe[0][1][1] === 'ml' && r.pdf && r.nuova.mcarta1 === true && !r.nuova.mcorn1 && r.casa === 10, r };
+});
+prova9('Lavoro scritto a mano: dati strani scartati senza fermare l\'app', sb => {
+  const r = JSON.parse(run(sb, `const strano=[null,5,{},{id:'x" onclick="a',nome:'a',su:'pareti'},{id:'mabcdef',nome:'  ',su:'pareti'},{id:'mabcdeg',nome:'b',su:'boh'},{id:'mabcdeh',nome:'Buono',su:'soffitto'}];
+    const g={v:2,id:3,locali:[{id:1,L:2,W:2,H:2.7,lav:{mabcdeh:true}}],prezzi:{miei:strano,mabcdeh:5},cantiere:null}; const prima=docTotali(g).sub; doc=normalizzaDoc(g);
+    const no=normalizzaDoc({v:2,id:4,prezzi:{miei:'ciao'}}).prezzi.miei; JSON.stringify({prima, miei:doc.prezzi.miei, dopo:docTotali(doc).sub, no:no===undefined, pdf:!buildPdfPrev(doc).includes('onclick')})`));
+  return { ok: near(r.prima, 20) && near(r.dopo, 20) && r.miei.length === 1 && r.miei[0].nome === 'Buono' && r.no && r.pdf, r };
+});
+prova9('Lavoro scritto a mano: resta nei miei prezzi e torna nei preventivi nuovi', sb => {
+  const r = JSON.parse(run(sb, DUE + `wzStep=2; wzMettiMio({id:'mcarta1',nome:'Carta da parati',su:'pareti'}, 4, null); const prima=wzDiversiDalListino(); wzNelListino(); const dopo=wzDiversiDalListino();
+    const l=Store.loadListino(); l.mano=[{id:'mpunto1',nome:'Punto luce',u:'pz'}]; l.mpunto1=45; Store.saveListino(l); const n=nuovoDoc(); n.locali=[nuovoLocale(1,'A')];
+    JSON.stringify({prima, dopo, miei:n.prezzi.miei, p:n.prezzi.mcarta1, tot:docTotali(n).sub, voci:vociRicordate('cantiere').concat(vociRicordate('locale'))})`));
+  return { ok: r.prima && !r.dopo && r.miei.length === 1 && r.p === 4 && r.tot === 0 && r.voci.length === 2 && r.voci[0].p === 45 && r.voci[0].u === 'pz', r };
+});
+prova9('Voci a mano: spente non contano, e si possono togliere del tutto', sb => {
+  const r = JSON.parse(run(sb, DUE + `wzSel=null; wzStep=2; doc.cantiere=[{nome:'Nicchia',q:1,u:'a corpo',p:350},{nome:'Ore',q:8,u:'ore',p:30}]; doc.locali[0].man=[{nome:'Spallette',q:6,u:'pz',p:40}]; wzMettiMio({id:'mcarta1',nome:'Carta',su:'pareti'}, 1, doc.locali[1]); const a=docTotali(doc).sub;
+    wzAccendi('g:0'); const b=docTotali(doc).sub, pdf=buildPdfPrev(doc).includes('Nicchia'), c1=docControlli(doc).length; wzAccendi('g:0'); const c=docTotali(doc).sub; wzTogliMio('mcarta1'); const d=docTotali(doc).sub;
+    JSON.stringify({a,b,c,d,pdf,c1,resto:JSON.stringify(doc).includes('mcarta1')})`));
+  return { ok: near(r.a, 350 + 240 + 240 + 21.6) && near(r.a - r.b, 350) && near(r.c, r.a) && near(r.d, 830) && !r.pdf && r.c1 === 0 && !r.resto, r };
+});
+prova9('Una stanza sola senza misure: l\'importo si scrive dalla pagina di tutta la casa', sb => {
+  const r = JSON.parse(run(sb, `doc=normalizzaDoc({v:2,id:1,numero:'P-1',cliente:{nome:'A'},iva:0,locali:[{id:7,nome:''}]}); wzSel=null; wzStep=2; wzAccendi('c:tp'); const ap=wzAperta;
+    wzInput({target:{value:'480',tagName:'INPUT',dataset:{corpo:'tp',rv:''}}}); const riga=rigaCasa(LAVORI_STD.find(x=>x.id==='tp')); JSON.stringify({ap, tot:docTotali(doc).sub, k:riga.k, campo:riga.campo, testo:riga.sotto})`));
+  return { ok: r.ap === 'c:tp' && near(r.tot, 480) && r.k === 'c:tp' && r.campo.corpo === 'tp' && !/stanza per stanza/.test(r.testo), r };
+});
 { // Senza internet deve bastare la copia salvata: tutto quello che la pagina carica è nell'elenco, e ogni file c'è.
   const leggi = f => fs.readFileSync(path.join(__dirname, f), 'utf8');
   const elenco = [...leggi('sw.js').split('const ASSETS')[1].split(']')[0].matchAll(/'\.\/([^']*)'/g)].map(m => m[1]).filter(Boolean);
@@ -761,5 +793,94 @@ prova9('PDF: totale e firme vanno a pagina nuova con l\'ultima stanza; con una s
   check('Senza internet: tutti i file della pagina sono nella copia salvata', elenco.length > 15 && usati.length > 8 && !mancano.length && !persi.length, JSON.stringify({ mancano, persi }));
 }
 
-console.log('\n' + (fail === 0 ? `🟢 TUTTO VERDE — ${pass} test superati` : `🔴 ${fail} test FALLITI (${pass} superati)`));
-process.exit(fail === 0 ? 0 : 1);
+// ── Il link per firmare da lontano (link.js, invio.js, firma.html) ──
+prova9('Link: il cliente vede gli stessi conti del PDF, e niente che non lo riguarda', sb => {
+  sb._d = JSON.parse(JSON.stringify(DOC)); Object.assign(sb._d.cliente, { tel: '333 9998887', email: 'mario@esempio.it' });
+  sb._d.locali[0].foto = [{ id: 'f1', t: 'data:image/jpeg;base64,FOTOSEGRETA' }]; sb._d.pagamento = '30% all\'accordo, saldo a fine lavori';
+  const r = run(sb, `(()=>{ impresa={nome:'La tua impresa',tel:'333 1112223'}; const b=bustaPrev(_d), T=docTotali(normalizzaDoc(JSON.parse(JSON.stringify(_d)))), pdf=buildPdfPrev(_d), t=JSON.stringify(b);
+    const righe=b.stanze.flatMap(s=>s.r), nel=x=>pdf.includes(esc(String(x).replace(/−|€/g,'').trim()));       // nel PDF l'euro sta davanti
+    return {tot:b.tot, T:Math.round(T.tot*100)/100, scritto:b.totale[1], soldi:soldi(T.tot), righe:righe.length, fuori:righe.filter(r=>!nel(r.n)||!nel(r.t)).map(r=>r.n), conto:b.conto.filter(c=>!nel(c[1])), rate:b.rate.reduce((a,r)=>a+parseFloat(r[2].replace(/\\./g,'').replace(',','.')),0),
+      privato:/FOTOSEGRETA|9998887|mario@/.test(t), nome:b.cli.nome}; })()`);
+  return { ok: near(r.tot, r.T) && r.scritto === r.soldi && r.righe > 6 && !r.fuori.length && !r.conto.length && near(Math.round(r.rate * 100) / 100, r.T) && !r.privato && r.nome === 'Mario Rossi', r };
+});
+prova9('Link: si tiene solo se è scritto bene, e da un modello non passa', sb => {
+  const r = run(sb, `(()=>{ const s='A'.repeat(22), con=k=>{ const d=normalizzaDoc(Object.assign(JSON.parse(${JSON.stringify(JSON.stringify(DOC))}),{link:k})); return d.link; };
+    const pieno=con({s,il:5,scade:9,imp:'ab',tot:'12.5',x:'<b>'}), rotti=[con({s:'corto',il:5}),con('ciao'),con(null),con({s:s+'<'})], solo=con({s,il:5}), fermo=con({s,fermo:1});
+    preventivi=[Object.assign(JSON.parse(${JSON.stringify(JSON.stringify(DOC))}),{link:{s,il:5,scade:9,imp:'ab',tot:12.5},stato:'inviato'})]; wzModello(1);
+    return {pieno:JSON.stringify(pieno), rotti:rotti.map(x=>x===undefined), solo:JSON.stringify(solo), fermo:JSON.stringify(fermo), modello:doc.link===undefined&&doc.stato==='bozza'}; })()`);
+  return { ok: r.pieno === `{"s":"${'A'.repeat(22)}","il":5,"scade":9,"imp":"ab","tot":12.5}` && r.rotti.every(Boolean) && r.solo === `{"s":"${'A'.repeat(22)}"}` && /"fermo":true/.test(r.fermo) && r.modello, r };
+});
+prova9('Link: in elenco "Da firmare", "Link scaduto", "Firmato"', sb => {
+  const r = run(sb, `(()=>{ const s='B'.repeat(22), p=x=>Object.assign({v:2,stato:'inviato'},x), l=g=>({s,il:Date.now(),scade:Date.now()+g*864e5,imp:'ab',tot:1});
+    return [p({link:l(3)}), p({link:l(-1)}), p({link:{s,fermo:true},stato:'bozza'}), p({link:l(3),stato:'accettato',firma:{t:[[1,2]]}}), p({})].map(x=>statoTesto(x)+(Invio.fuori(x)?'*':'')).join(); })()`);
+  return { ok: r === 'Da firmare*,Link scaduto*,Bozza,Firmato,Inviato', r };
+});
+prova9('Link: numeri per WhatsApp', sb => {
+  const r = run(sb, `['333 1112223','+39 333-1112223','0039 3331112223','02 1234567','+39 02 1234567','','+41 79 123 45 67'].map(Link.cellulare).join()`);
+  return { ok: r === '393331112223,393331112223,393331112223,,,,41791234567', r };
+});
+{ // La pagina del cliente: solo i suoi file, niente codice scritto dentro, parla solo con l'archivio online.
+  const leggi = f => fs.readFileSync(path.join(__dirname, f), 'utf8'), h = leggi('firma.html');
+  const csp = (h.match(/http-equiv="Content-Security-Policy" content="([^"]+)"/) || [])[1] || '', file = [...h.matchAll(/<script([^>]*)>([\s\S]*?)<\/script>/g)];
+  const src = file.map(m => (m[1].match(/src="([^"?]+)/) || [])[1]), v = [...(h + leggi('index.html')).matchAll(/\?v=(\d+)/g)].map(m => m[1]);
+  const ok = /default-src 'none'/.test(csp) && /script-src 'self'(;|$)/.test(csp) && /connect-src https:\/\/firestore\.googleapis\.com(;|$)/.test(csp) && !/unsafe-eval/.test(csp)
+    && src.join() === 'link.js,firma.js,cliente.js' && file.every(m => !m[2].trim()) && !/\son[a-z]+="/.test(h) && new Set(v).size === 1 && v.length > 8 && !/firebase|gstatic/.test(h) && !/eval\(|new Function/.test(leggi('cliente.js'));
+  check('Pagina del cliente: chiusa verso l’esterno e alla stessa versione dell’app', ok, JSON.stringify({ csp, src, v: [...new Set(v)] }));
+  const r = leggi('firestore.rules'), blocco = r.slice(r.indexOf('match /firme/{id}'), r.indexOf('Estensione Stripe'));
+  check('Regole online: il link si crea e si toglie, non si cambia e non si elenca', blocco.length > 500 && !/allow (read|write|list|update)|allow [^:]*, *(list|update)/.test(blocco) && (blocco.match(/allow create/g) || []).length === 2, blocco.slice(0, 80));
+}
+
+(async () => {
+  const prova = async (nome, f) => { try { const r = await f(); check(nome, r.ok, JSON.stringify(r)); } catch (e) { check(nome, false, e.stack); } };
+
+  await prova('Senza internet: privacy e pagina del cliente non prendono il posto dell’app', async () => {
+    const dentro = new Map(), ascolti = {}; let rete = true;
+    const cache = { put: async (k, r) => { dentro.set(String(k), r.testo); }, add: async () => {}, match: async k => dentro.has(String(k)) ? { testo: dentro.get(String(k)) } : undefined };
+    const sb = { self: { addEventListener: (n, f) => { ascolti[n] = f; }, skipWaiting() {}, clients: { claim() {} }, location: { origin: 'https://x.it' } }, caches: { open: async () => cache, match: cache.match, keys: async () => [] },
+      fetch: async r => { if (!rete) throw new Error('giù'); const testo = 'pagina ' + r.url; return { ok: true, testo, clone: () => ({ testo }) }; }, Response: { error: () => ({ testo: 'errore' }) }, Request: function (u) { this.url = u; }, URL, Promise, console };
+    vm.createContext(sb); vm.runInContext(fs.readFileSync(path.join(__dirname, 'sw.js'), 'utf8'), sb);
+    const vai = async u => { let r; ascolti.fetch({ request: { method: 'GET', mode: 'navigate', url: 'https://x.it/app/' + u }, respondWith: p => { r = p; } }); r = await r; await new Promise(k => setImmediate(k)); return r.testo; };
+    await vai(''); await vai('privacy.html'); await vai('firma.html#segreto'); rete = false;
+    const r = { app: await vai('?x=1'), index: await vai('index.html'), privacy: await vai('privacy.html'), firma: await vai('firma.html'), mai: await vai('altro.html') };
+    return { ok: r.app === 'pagina https://x.it/app/' && r.index === r.app && /privacy\.html$/.test(r.privacy) && /firma\.html/.test(r.firma) && r.mai === 'errore' && ![...dentro.keys()].some(k => /segreto/.test(k)), r };
+  });
+
+  // Un archivio finto che si comporta come quello di Google per le quattro cose che servono, e ricorda tutto quello che gli arriva.
+  const giraLink = async f => {
+    const sb = loadApp({}), docs = new Map(), arrivato = []; let ora = Date.now(); const st = { docs, arrivato, sb, avanti: ms => { ora += ms; } };
+    Object.assign(sb, { crypto: crypto.webcrypto, TextEncoder, TextDecoder, btoa, atob, AbortController, Error, Promise });
+    sb.fetch = async (url, o) => {
+      arrivato.push(url + ' ' + o.body); const c = JSON.parse(o.body), ris = (ok, j) => ({ ok, json: async () => j }), qui = new Date(ora).toISOString();
+      if (/:batchGet/.test(url)) return ris(true, c.documents.map(n => docs.has(n) ? { found: { name: n, fields: docs.get(n) }, readTime: qui } : { missing: n, readTime: qui }));
+      for (const w of c.writes) { const n = w.delete || w.update.name; if (w.currentDocument && w.currentDocument.exists === false && docs.has(n)) return ris(false, { error: { status: 'ALREADY_EXISTS' } }); }
+      for (const w of c.writes) { if (w.delete) docs.delete(w.delete); else docs.set(w.update.name, Object.assign({}, w.update.fields, { il: { timestampValue: qui } })); }
+      return ris(true, {});
+    };
+    boot(sb); sb._d = JSON.parse(JSON.stringify(DOC)); sb._st = st;
+    run(sb, `impresa={nome:'La tua impresa'}; currentUser={uid:'anna',getIdToken:async()=>'pass'}; Store.savePreventivi=()=>true; doc=normalizzaDoc(_d); preventivi=[doc];
+      async function manda_(){ const p=preventivi[0], s=(p.link||{}).s||Link.nuovo(), testo=JSON.stringify(bustaPrev(p)), scade=Date.now()+5*864e5; await Link.metti(s,'anna',testo,scade,'pass'); p.link={s,il:Date.now(),scade,imp:await Link.impronta(testo),tot:Math.round(docTotali(p).tot*100)/100}; p.stato='inviato'; return s; }
+      async function firma_(s,cambia){ const l=await Link.leggi(s); await Link.firma(s,l.su,Object.assign({t:[[10,10,200,90,300,40]],nome:'Mario Rossi',imp:l.imp},cambia)); return l; }`);
+    return f(sb, st);
+  };
+  await prova('Link: online non arriva niente di leggibile, e il cliente legge tutto', () => giraLink(async (sb, st) => {
+    const r = await run(sb, `(async()=>{ const s=await manda_(), l=await Link.leggi(s), b=JSON.parse(l.testo), id=await Link.id(s); let altro=''; try{ await Link.leggi('Z'.repeat(22)).then(x=>altro=String(x)); }catch(e){ altro=e.tipo; } return {s,id,nome:b.cli.nome,stanze:b.stanze.length,altro,scaduto:l.scaduto}; })()`);
+    const tutto = st.arrivato.join('\n'), chiaro = tutto + '\n' + [...tutto.matchAll(/"bytesValue":"([^"]+)"/g)].map(m => Buffer.from(m[1], 'base64').toString('latin1')).join('\n');
+    return { ok: r.nome === 'Mario Rossi' && r.stanze > 1 && r.altro === 'null' && !r.scaduto && /^[0-9a-f]{64}$/.test(r.id) && !/Mario|Rossi|Via Roma|Soggiorno|La tua impresa/.test(chiaro) && !chiaro.includes(r.s), r };
+  }));
+  await prova('Link: la firma arriva nel preventivo giusto, col totale dell’impresa', () => giraLink(async sb => {
+    const r = await run(sb, `(async()=>{ const s=await manda_(); const e0=(await Invio.controlla([1])).get('1'); await firma_(s,{tot:1,nome:'  Mario Rossi <b> '}); const e1=(await Invio.controlla([1])).get('1'), p=preventivi[0]; let due=''; try{ await firma_(s); }catch(e){ due=e.tipo; }
+      return {e0,e1,stato:p.stato,tot:p.firma.tot,mio:p.link.tot,nome:p.firma.nome,via:p.firma.via,il:p.firma.il>0,due,fuori:Invio.fuori(p)}; })()`);
+    return { ok: r.e0 === 'niente' && r.e1 === 'firmato' && r.stato === 'accettato' && r.tot === r.mio && r.tot > 100 && r.via === 'link' && r.il && r.due === 'prima' && !r.fuori, r };
+  }));
+  await prova('Link: una firma su un altro contenuto non vale e si può rifare', () => giraLink(async sb => {
+    const r = await run(sb, `(async()=>{ const s=await manda_(); await firma_(s,{imp:'altro'}); const e1=(await Invio.controlla([1])).get('1'), f1=!!preventivi[0].firma, libero=(await Link.leggi(s)).firma===null; await firma_(s); const e2=(await Invio.controlla([1])).get('1'); return {e1,f1,libero,e2}; })()`);
+    return { ok: r.e1 === 'guasta' && !r.f1 && r.libero && r.e2 === 'firmato', r };
+  }));
+  await prova('Link: si ferma per modificare, ma non se il cliente ha appena firmato', () => giraLink(async (sb, st) => {
+    const r = await run(sb, `(async()=>{ const s=await manda_(), a=await Invio.ferma(1), p=preventivi[0], dopo={stato:p.stato,link:JSON.stringify(p.link),online:await Link.ceAncora(await Link.id(s))}; const s2=await manda_(); await firma_(s2); const b=await Invio.ferma(1); return {a,dopo,stesso:s===s2,b,firma:!!p.firma,stato:p.stato,resta:await Link.ceAncora(await Link.id(s2))}; })()`);
+    return { ok: r.a === true && r.dopo.stato === 'bozza' && /"fermo":true/.test(r.dopo.link) && !r.dopo.online && r.stesso && r.b === false && r.firma && r.stato === 'accettato' && r.resta, r };
+  }));
+
+  console.log('\n' + (fail === 0 ? `🟢 TUTTO VERDE — ${pass} test superati` : `🔴 ${fail} test FALLITI (${pass} superati)`));
+  process.exit(fail === 0 ? 0 : 1);
+})();

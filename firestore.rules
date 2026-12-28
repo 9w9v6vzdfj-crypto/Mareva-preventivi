@@ -9,6 +9,51 @@ service cloud.firestore {
                          && request.auth.token.email_verified == true;
     }
 
+    // ── Preventivi da firmare con un link (link.js, invio.js, firma.html) ──
+    // Il contenuto arriva già cifrato e la chiave sta solo nel link: qui non si
+    // può leggere. L'indirizzo {id} non si indovina e l'elenco non si può chiedere.
+    // Una busta si crea e si toglie, non si cambia: quello che il cliente firma
+    // è per forza quello che ha letto.
+    match /firme/{id} {
+      function confermato() {
+        return request.auth != null && request.auth.token.email_verified == true;
+      }
+      function busta() {
+        let d = request.resource.data;
+        return id.matches('^[0-9a-f]{64}$')
+          && d.keys().hasAll(['uid','iv','dati','il','scade']) && d.keys().size() == 5
+          && d.uid == request.auth.uid
+          && d.iv is bytes && d.iv.size() == 12
+          && d.dati is bytes && d.dati.size() < 700000
+          && d.il == request.time
+          && d.scade is timestamp && d.scade > request.time
+          && d.scade < request.time + duration.value(400, 'd');
+      }
+      allow get: if true;
+      allow create: if confermato() && busta();
+      allow delete: if confermato() && resource.data.uid == request.auth.uid;
+
+      // La firma: una volta sola, da chi ha il link, finché il preventivo vale.
+      // "su" dice quale busta ha letto: se intanto l'impresa l'ha cambiata non passa.
+      match /risposta/firma {
+        function preventivo() {
+          return get(/databases/$(database)/documents/firme/$(id)).data;
+        }
+        function firma() {
+          let d = request.resource.data;
+          let p = preventivo();
+          return d.keys().hasAll(['su','iv','dati','il']) && d.keys().size() == 4
+            && d.su == p.iv && p.scade > request.time
+            && d.iv is bytes && d.iv.size() == 12
+            && d.dati is bytes && d.dati.size() < 60000
+            && d.il == request.time;
+        }
+        allow get: if true;
+        allow create: if firma();
+        allow delete: if confermato() && preventivo().uid == request.auth.uid;
+      }
+    }
+
     // ── Estensione Stripe "Run Payments with Stripe" ──
     // L'utente legge il proprio profilo cliente/abbonamenti/pagamenti e puo'
     // creare sessioni di checkout; a scrivere lo stato pensa l'estensione.
