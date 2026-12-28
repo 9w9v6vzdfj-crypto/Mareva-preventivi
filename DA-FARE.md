@@ -16,6 +16,19 @@
    GitHub Pages del sito (es. `TUOACCOUNT.github.io`).
 3. Ripristina il bottone in `index.html` (è lì, commentato, con le istruzioni).
 
+## Firma a distanza (con un link)
+
+Per ora il cliente firma col dito sul telefono dell'impresa, oppure a penna sul
+PDF. Il passo dopo è mandargli un link: apre il preventivo sul **suo** telefono e
+firma lì, senza app e senza registrarsi. Serve una parte online in più:
+
+1. ⬜ Una pagina pubblica del preventivo con un codice segreto nel link, che
+   scade e si può annullare.
+2. ⬜ Un posto online dove il cliente può scrivere **solo** la sua firma (regole
+   Firestore nuove, o una funzione sul server).
+3. ⬜ Il ritorno nell'app: stato "Firmato", data e avviso.
+4. ⬜ Testo per la privacy e valore della firma, da far vedere al professionista.
+
 ## Per la vendita
 
 - **Pagamenti (Stripe)** — il codice è pronto e SPENTO: si attiva compilando

@@ -1,13 +1,20 @@
 // Cache-busting: cambia questo nome ad ogni rilascio per forzare l'aggiornamento.
-const CACHE = 'facile-preventivo-v53';
+const CACHE = 'facile-preventivo-v54';
 const ASSETS = [
   './',
   './index.html',
   './style.css',
   './app.js',
   './foto.js',
+  './firma.js',
   './preventivo.js',
   './pianta.js',
+  './font/inter.woff2',
+  './font/saira-200.woff2',
+  './font/saira-300.woff2',
+  './font/saira-sc-500.woff2',
+  './font/saira-sc-600.woff2',
+  './font/bodoni.woff2',
   './manifest.json',
   './privacy.html',
   './termini.html',

@@ -4,8 +4,8 @@
   "description": "Preventivi edili dal telefono: pianta disegnata col dito, misure, lavori e PDF da inviare al cliente",
   "start_url": "./index.html",
   "display": "standalone",
-  "background_color": "#F7F8FA",
-  "theme_color": "#2563EB",
+  "background_color": "#F2F3F7",
+  "theme_color": "#12469B",
   "orientation": "portrait-primary",
   "lang": "it",
   "icons": [

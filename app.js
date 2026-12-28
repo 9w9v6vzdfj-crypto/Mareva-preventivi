@@ -128,25 +128,12 @@ function accediGoogle(){
   firebase.auth().signInWithPopup(prov).catch(_authErrore);
 }
 function esci(){
-  const m=document.getElementById('accountMenu'); if(m) m.style.display='none';
-  if(typeof firebase==='undefined' || !firebase.auth) return;
+  if(typeof firebase==='undefined' || !firebase.auth || !firebase.auth().currentUser){ wzToast('Non sei collegato a nessun account'); return; }
   // I dati per ora sono solo locali: usciamo dall'account ma i documenti
   // restano sul dispositivo. Meglio dirlo chiaramente che farlo in silenzio.
   if(!confirm('Uscire dall\'account?\nI documenti restano salvati su questo dispositivo e saranno visibili a chiunque lo usi.')) return;
   firebase.auth().signOut();
 }
-function toggleAccountMenu(ev){
-  if(ev) ev.stopPropagation();
-  const m=document.getElementById('accountMenu');
-  if(!m) return;
-  m.style.display = (m.style.display==='block') ? 'none' : 'block';
-}
-// Chiude la tendina toccando in qualunque altro punto
-document.addEventListener('click', function(){
-  const m=document.getElementById('accountMenu');
-  if(m && m.style.display==='block') m.style.display='none';
-});
-
 // ══════════════════════════════════════════════════════════
 //  ISOLAMENTO DATI PER ACCOUNT (stesso dispositivo)
 //  I dati locali appartengono a UN account (mv_uid). Se accede un account
@@ -233,36 +220,69 @@ function preparaDatiPerUtente(uid){
   });
 })();
 
-const PAGE_TITLES={nuovo:'Nuovo',lista:'Preventivi',impostazioni:'Impresa'};
+/* ── Icone: i disegni stanno una volta sola in cima a index.html ── */
+const ico=(n,c)=>`<svg class="ico${c?' '+c:''}" aria-hidden="true"><use href="#i-${n}"/></svg>`;
+const soldi=n=>(Number(n)||0).toLocaleString('it-IT',{minimumFractionDigits:2,maximumFractionDigits:2,useGrouping:'always'})+' €';
 
 // ══════════════════════════════════════════════════════════
 //  NAVIGAZIONE
+//  Tre pagine con la barra in basso; il preventivo aperto occupa tutto lo schermo.
 // ══════════════════════════════════════════════════════════
+const PAGE_TITLES={lista:'Preventivi', prezzi:'I miei prezzi', impostazioni:'La tua impresa'};
 function goPage(name) {
+  if(name==='nuovo' && !(typeof wzStep!=='undefined' && wzStep)) name='lista';     // nessun preventivo aperto
   document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
   document.getElementById('page-'+name).classList.add('active');
   document.querySelectorAll('.tab-item').forEach(b=>b.classList.remove('active'));
   document.getElementById('tab-'+name)?.classList.add('active');
-  document.getElementById('pageTitle').textContent= name==='nuovo' && typeof wzStep!=='undefined' && wzStep ? 'Preventivo' : (PAGE_TITLES[name]||'');
+  document.body.classList.toggle('in-q', name==='nuovo');
+  if(PAGE_TITLES[name]) document.getElementById('pageTitle').textContent=PAGE_TITLES[name];
+  document.getElementById('btnCerca').hidden= name!=='lista';
   if(name!=='nuovo'){ wzChiudiScheda(true); const t=document.getElementById('wzToast'); if(t) t.style.display='none'; }
   if(name==='lista') renderLista();
-  if(name==='nuovo' && typeof wzRender==='function') wzRender();   // all'avvio l'editor può non essere ancora caricato
+  if(name==='nuovo') wzMostra();
+  if(name==='prezzi') renderPrezzi();
   if(name==='impostazioni') caricaImpresa();
+  tema();
   window.scrollTo(0,0);
 }
-function nuovoPreventivo(){ wzNuovo(); goPage('nuovo'); }
-// Tab "Nuovo": dalla pagina iniziale (le due scelte). Il preventivo aperto è già salvato.
-function tabNuovo(){
-  const aperto=document.getElementById('page-nuovo').classList.contains('active');
-  if(typeof wzStep==='undefined' || !wzStep || aperto){ if(typeof wzSalvaOra==='function') wzSalvaOra(); wzNuovo(); }
-  goPage('nuovo');
+// I due riquadri della prima pagina: con la pianta, o con l'elenco delle stanze.
+function nuovoPreventivo(via){
+  if(!Abbo.puoCreare()){ Abbo.paywall(); return; }
+  wzSalvaOra(); wzNuovo(); wzInizia(via);
 }
-function apriPrev(id){ if(wzApri(id)) goPage('nuovo'); }
+function apriPrev(id){
+  const p=preventivi.find(x=>String(x.id)===String(id));
+  if(p && p.v===2 && p.firma && typeof Firma!=='undefined'){ Firma.fatto(p); return; }   // firmato: si guarda, non si cambia per sbaglio
+  if(wzApri(id)) goPage('nuovo');
+}
+/* La fascia in alto del telefono prende il colore della schermata aperta. */
+function tema(){
+  const m=document.getElementById('metaTema'); if(!m || !m.setAttribute) return;
+  const vis=id=>{ const e=document.getElementById(id); return !!e && e.hidden===false; };
+  const blu=document.body.classList.contains('sole') ? '#FFFFFF' : '#12469B';
+  m.setAttribute('content', vis('firmaOv') ? (document.getElementById('firmaOv').dataset.tema||'#FFFFFF')
+    : vis('piantaOv') ? (vis('quotaModal') ? '#15181D' : (vis('v3d') ? '#EAF0F8' : blu))
+    : document.body.classList.contains('in-q') ? blu : '#F2F3F7');
+}
+/* Modo sole: fondo bianco e linee blu, per leggere bene all'aperto. Resta scelto su questo telefono. */
+function modoSole(on, muto){
+  document.body.classList.toggle('sole', !!on);
+  document.querySelectorAll('[data-sole]').forEach(b=>b.setAttribute('aria-pressed', String(!!on)));
+  if(muto) return;
+  try{ localStorage.setItem('mv_sole', on?'1':''); }catch(e){}
+  tema();
+  if(typeof Pianta!=='undefined' && Pianta.ridisegna) Pianta.ridisegna();
+}
+document.addEventListener('click', e=>{
+  const b=e.target && e.target.closest ? e.target.closest('[data-sole]') : null;
+  if(b) modoSole(!document.body.classList.contains('sole'));
+});
 function pdfById(id){
   const p=preventivi.find(x=>String(x.id)===String(id)); if(!p) return;
   if(p.v!==2){ alert('Questo preventivo è della vecchia versione dell\'app: non si può più stampare.'); return; }
   if(!confermaControlli(p)) return;
-  apriPdfModal(buildPdfPrev(p), 'Preventivo '+numDoc(p.numero), p.id);
+  apriPdfModal(buildPdfPrev(p), numDoc(p.numero), p.id);
 }
 
 // ── Utility ──
@@ -392,12 +412,12 @@ const Sync = {
     const el=document.getElementById('syncStato');
     if(!el) return;
     const testi={
-      ok: '☁️ Sincronizzato'+(this.ultimo?(' · '+this.ultimo.toLocaleTimeString('it-IT',{hour:'2-digit',minute:'2-digit'})):''),
-      lavoro: '☁️ Sincronizzazione…',
-      regole: '⚠️ Cloud non attivo: pubblica le regole Firestore (vedi DA-FARE.md)',
-      errore: '⚠️ Errore di sincronizzazione: riprovo al prossimo salvataggio',
-      pieno: '⚠️ Dati troppo grandi per il cloud: esporta un backup',
-      off: '📴 Solo su questo dispositivo'
+      ok: 'Sincronizzato'+(this.ultimo?(' alle '+this.ultimo.toLocaleTimeString('it-IT',{hour:'2-digit',minute:'2-digit'})):''),
+      lavoro: 'Sincronizzo…',
+      regole: 'Cloud non attivo: pubblica le regole Firestore (vedi DA-FARE.md)',
+      errore: 'Non sono riuscito a sincronizzare: riprovo al prossimo salvataggio',
+      pieno: 'Dati troppo grandi per il cloud: salva una copia in un file',
+      off: 'Solo su questo dispositivo'
     };
     el.textContent = testi[s] || testi.off;
   },
@@ -484,10 +504,10 @@ const Sync = {
     }, 3000);
   },
 
-  // Bottone "Sincronizza ora" nel menu account: se la sync non è mai
+  // Bottone "Sincronizza ora" nella pagina Impresa: se la sync non è mai
   // partita (es. regole appena pubblicate) riprova da capo.
   ora(){
-    const m=document.getElementById('accountMenu'); if(m) m.style.display='none';
+    if(!this._db() || !currentUser){ wzToast('Per sincronizzare devi essere collegato al tuo account'); return; }
     if(!this.attivo){ this.avvia(); return; }
     const self=this;
     Abbo.refresh();
@@ -529,7 +549,7 @@ function salvaImpresa(){
   Store.saveImpresa(impresa);
   aggiornaPreviewImpresa();
   const msg=document.getElementById('impSavedMsg');
-  msg.textContent='✓ Salvato';
+  msg.textContent='Salvato';
   setTimeout(()=>msg.textContent='',2000);
 }
 
@@ -546,25 +566,9 @@ function caricaImpresa(){
 function aggiornaPreviewImpresa(){
   const el=document.getElementById('impPreview');
   if(!el) return;
-  const nome=impresa.nome||'';
-  if(!nome){
-    el.innerHTML=`<div style="font-size:18px;font-weight:800;color:var(--text)">Facile Preventivo</div>
-      <div style="font-size:11px;color:var(--sub);margin-top:2px">Inserisci i dati impresa per personalizzare il PDF</div>`;
-    return;
-  }
-  el.innerHTML=`
-    <div style="display:flex;justify-content:space-between;align-items:flex-start">
-      <div>
-        <div style="font-size:18px;font-weight:800;color:var(--text)">${esc(nome)}</div>
-        ${impresa.piva?`<div style="font-size:12px;color:var(--sub)">P.IVA ${esc(impresa.piva)}</div>`:''}
-      </div>
-    </div>
-    ${impresa.indirizzo?`<div style="font-size:12px;color:var(--sub);margin-top:4px">📍 ${esc(impresa.indirizzo)}</div>`:''}
-    <div style="font-size:12px;color:var(--sub);margin-top:2px;display:flex;gap:12px;flex-wrap:wrap">
-      ${impresa.tel?`<span>📞 ${esc(impresa.tel)}</span>`:''}
-      ${impresa.email?`<span>✉️ ${esc(impresa.email)}</span>`:''}
-      ${impresa.sito?`<span>🌐 ${esc(impresa.sito)}</span>`:''}
-    </div>`;
+  const i=impresa, righe=[i.piva?'P.IVA '+i.piva:'', i.indirizzo, [i.tel,i.email,i.sito].filter(Boolean).join(', ')].filter(Boolean);
+  el.innerHTML= i.nome ? `<b>${esc(i.nome)}</b>${righe.map(r=>`<span>${esc(r)}</span>`).join('')}`
+    : '<b>Preventivo lavori</b><span>Scrivi qui sotto il nome dell’impresa: esce in cima a ogni PDF.</span>';
 }
 
 function intestazionePDF(){
@@ -608,7 +612,7 @@ let _pdfDocId=null;     // preventivo mostrato (per nome del file e stato "invia
 function apriPdfModal(htmlContenuto, titolo, idDoc){
   _pdfDocId= idDoc==null ? null : idDoc;
   _pdfPronto=null;
-  const bi=document.getElementById('btnInvia'); if(bi){ bi.disabled=false; bi.textContent='📤 Invia'; }
+  const bi=document.getElementById('btnInvia'); if(bi){ bi.disabled=false; bi.textContent='Invia'; }
   document.getElementById('pdfModalContent').innerHTML = htmlContenuto;
   _pdfFoto= htmlContenuto.includes('data-fotopdf') ? Foto.riempi(document.getElementById('pdfModalContent'), true).catch(()=>{}) : Promise.resolve();
   document.getElementById('pdfModalTitolo').textContent = titolo;
@@ -680,6 +684,7 @@ function chiediInviato(){
   if(!confirm('Segno il preventivo come inviato al cliente?')) return;
   cambiaStato(p.id, 'inviato');
   if(doc && String(doc.id)===String(p.id)) wzRender();
+  aggStats();
 }
 function inviaPDF(){
   const btn=document.getElementById('btnInvia');
@@ -688,7 +693,7 @@ function inviaPDF(){
     _condividiPdf().catch(()=>{});
     return;
   }
-  if(btn){ btn.disabled=true; btn.textContent='⏳ Preparo…'; }
+  if(btn){ btn.disabled=true; btn.textContent='Preparo…'; }
   const fine=t=>{ if(btn){ btn.disabled=false; btn.textContent=t; } };
   caricaScript('https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js').then(()=>_pdfFoto).then(()=>{
     // contenitore fuori schermo; alla libreria si passa il foglio INTERNO, senza
@@ -712,11 +717,11 @@ function inviaPDF(){
     }).from(foglio).outputPdf('blob')).then(blob=>{
       box.remove(); rimetti();
       _pdfPronto=new File([blob], nome, {type:'application/pdf'});
-      fine('📤 Condividi');
+      fine('Condividi');
       return _condividiPdf().catch(()=>{ /* serve un altro tocco: il bottone ora dice "Condividi" */ });
     }, e=>{ box.remove(); rimetti(); throw e; });
   }).catch(()=>{
-    fine('📤 Invia');
+    fine('Invia');
     alert('Per creare il PDF da inviare serve internet.\nIn alternativa: Stampa → Salva come PDF.');
   });
 }
@@ -788,86 +793,104 @@ async function stampaPDF(){
 // ══════════════════════════════════════════════════════════
 //  DASHBOARD / ARCHIVIO
 // ══════════════════════════════════════════════════════════
-// Conteggi e filtri dei preventivi (pagina Preventivi). I vecchi non contano.
-let filtroStato='tutti';
+// Prima pagina: chi è da richiamare, poi gli ultimi preventivi. I vecchi non contano.
+let filtroStato='tutti', cercaTesto='';
+const STATI={bozza:'Bozza', inviato:'Inviato', accettato:'Accettato', rifiutato:'Rifiutato'};
+const statoTesto=p=> p.stato==='accettato' && p.firma ? 'Firmato' : (STATI[p.stato]||'Bozza');
+const giorniDa=ts=>Math.floor((Date.now()-ts)/864e5);
+const daRichiamare=p=>p.stato==='inviato' && p.inviatoIl>0 && giorniDa(p.inviatoIl)>=7;
 function aggStats(){
   const pl=document.getElementById('page-lista');
   if(pl && pl.classList.contains('active')) renderLista();
 }
 function setFiltro(f){ filtroStato=f; renderLista(); }
+function cercaLista(apri){
+  const box=document.getElementById('cercaBox'), b=document.getElementById('btnCerca'), i=document.getElementById('cercaTesto');
+  const on= apri===undefined ? box.hidden : apri;
+  box.hidden=!on; document.getElementById('riquadri').hidden=on;
+  b.innerHTML=ico(on?'x':'cerca'); b.setAttribute('aria-expanded', String(on)); b.setAttribute('aria-label', on?'Chiudi la ricerca':'Cerca un preventivo');
+  cercaTesto=''; i.value=''; filtroStato='tutti';
+  renderLista();
+  if(on) i.focus();
+}
+function cercaScritto(v){ cercaTesto=v; renderLista(); }
+// "via roma 014" trova anche "P–2026/014": si cercano tutte le parole, in qualunque ordine
+function trovaPrev(p, parole){
+  const c=p.cliente||{}, t=[c.nome, c.indirizzo, c.tel, numDoc(p.numero), statoTesto(p)].join(' ').toLowerCase().replace(/–/g,'-');
+  return parole.every(x=>t.includes(x));
+}
 function renderLista(){
-  const c=document.getElementById('listaContent');
-  const validi=preventivi.filter(p=>p.v===2);
-  const nVecchi=preventivi.length-validi.length;
+  const c=document.getElementById('listaContent'); if(!c) return;
+  const validi=preventivi.filter(p=>p.v===2).sort((x,y)=>(y.mod||y.id)-(x.mod||x.id)), nVecchi=preventivi.length-validi.length;
   const conta=s=>validi.filter(p=>(p.stato||'bozza')===s).length;
-  const FILTRI=[['tutti','Tutti',validi.length],['bozza','Bozze',conta('bozza')],['inviato','Inviati',conta('inviato')],['accettato','Accettati',conta('accettato')],['rifiutato','Rifiutati',conta('rifiutato')]];
+  const FILTRI=[['tutti','Tutti',validi.length],['bozza','Bozze',conta('bozza')],['inviato','Inviati',conta('inviato')],['accettato','Accettati',conta('accettato')],['rifiutato','Rifiutati',conta('rifiutato')]].filter(f=>f[0]==='tutti'||f[2]);
   if(!FILTRI.some(f=>f[0]===filtroStato)) filtroStato='tutti';
-  const scelti=validi.filter(p=>filtroStato==='tutti' || (p.stato||'bozza')===filtroStato).sort((x,y)=>(y.mod||y.id)-(x.mod||x.id));
+  const blocco=a=>`<div class="blocco">${a.map(p=>prevItemHTML(p,false)).join('')}</div>`;
+  const parole=cercaTesto.toLowerCase().replace(/–/g,'-').split(/\s+/).filter(Boolean);
+  const piede= nVecchi ? `<button type="button" class="btn btn-via btn-full" style="margin-top:14px" onclick="eliminaVecchi()">Elimina ${nVecchi===1?'il preventivo':'i '+nVecchi+' preventivi'} della vecchia versione</button>` : '';
+  if(parole.length){
+    const t=validi.filter(p=>trovaPrev(p, parole));
+    c.innerHTML=`<h2 class="gruppo">${t.length?(t.length===1?'1 trovato':t.length+' trovati'):'Nessun preventivo con queste parole'}</h2>${t.length?blocco(t):''}`;
+    return;
+  }
+  if(!validi.length){
+    c.innerHTML=`<div class="empty"><b>Qui trovi i tuoi preventivi</b>Tocca un riquadro qui sopra per fare il primo.</div>${piede}`;
+    return;
+  }
+  const scelti=validi.filter(p=>filtroStato==='tutti' || (p.stato||'bozza')===filtroStato);
+  const richiamo= filtroStato==='tutti' ? scelti.filter(daRichiamare) : [], altri=scelti.filter(p=>!richiamo.includes(p));
   const valAcc=validi.filter(p=>p.stato==='accettato').reduce((s,p)=>s+(p.totale||0),0);
   c.innerHTML=
-    (validi.length?`<div class="filtri">${FILTRI.filter(f=>f[0]==='tutti'||f[2]).map(f=>`<button class="filtro${filtroStato===f[0]?' on':''}" onclick="setFiltro('${f[0]}')">${f[1]} <b>${f[2]}</b></button>`).join('')}</div>`:'')+
-    (filtroStato==='accettato'&&valAcc?`<p class="filtri-nota">Valore accettati: <b>€ ${valAcc.toLocaleString('it-IT',{minimumFractionDigits:2,maximumFractionDigits:2})}</b></p>`:'')+
-    (scelti.length ? scelti.map(p=>prevItemHTML(p,false)).join('')
-      : `<div class="empty"><div class="empty-icon">📋</div><p>${validi.length?'Nessun preventivo in questo stato.':'Nessun preventivo ancora.<br>Tocca "Nuovo" in basso per iniziare.'}</p></div>`)+
-    (nVecchi?`<button class="btn btn-secondary btn-full" style="margin-top:12px;color:var(--red)" onclick="eliminaVecchi()">🗑 Elimina ${nVecchi===1?'il preventivo':'i '+nVecchi+' preventivi'} della vecchia versione</button>`:'');
+    (richiamo.length?`<h2 class="gruppo">Da richiamare</h2>${blocco(richiamo)}`:'')+
+    `<h2 class="gruppo">${filtroStato==='tutti'?'Ultimi':FILTRI.find(f=>f[0]===filtroStato)[1]}</h2>`+
+    (validi.length>3 && FILTRI.length>2 ? `<div class="filtri" role="group" aria-label="Mostra">${FILTRI.map(f=>`<button type="button" class="filtro${filtroStato===f[0]?' on':''}" aria-pressed="${filtroStato===f[0]}" onclick="setFiltro('${f[0]}')">${f[1]} <b>${f[2]}</b></button>`).join('')}</div>` : '')+
+    (filtroStato==='accettato'&&valAcc?`<p class="filtri-nota">In tutto ${soldi(valAcc)}, IVA compresa</p>`:'')+
+    (altri.length ? blocco(altri) : '<p class="filtri-nota">Nessun altro preventivo.</p>')+piede;
 }
 
+const nomeCliente=p=>[p.cliente?.nome, p.cliente?.cognome].filter(Boolean).join(' ').trim();
 function prevItemHTML(p,compact){
-  const statoColors={bozza:'badge-gray',inviato:'badge-blue',accettato:'badge-green',rifiutato:'badge-red'};
-  const statoStyle={
-    bozza:'background:#F3F4F6;color:#374151;border-color:#E5E7EB',
-    inviato:'background:var(--accent-lt);color:var(--accent);border-color:var(--accent)',
-    accettato:'background:var(--green-lt);color:var(--green);border-color:var(--green)',
-    rifiutato:'background:var(--red-lt);color:var(--red);border-color:var(--red)'
-  };
-  const id=escJs(p.id);
-  const vecchio=p.v!==2;
-  const nLoc=(p.locali||[]).length;
-  const azioni=compact?'':(vecchio
-    ? `<div style="display:flex;gap:6px;margin-top:10px;align-items:center;justify-content:space-between">
-        <span style="font-size:12px;color:var(--sub)">Vecchia versione dell'app: non più apribile</span>
-        <button class="btn btn-sm" style="background:var(--red-lt);color:var(--red);border:none" onclick="event.stopPropagation();elimina('${id}')">Elimina</button></div>`
-    : `<div style="display:flex;gap:6px;margin-top:10px;flex-wrap:wrap;align-items:center">
-    <button class="btn btn-secondary btn-sm" onclick="event.stopPropagation();apriPrev('${id}')">✏️ Modifica</button>
-    <button class="btn btn-success btn-sm" onclick="event.stopPropagation();pdfById('${id}')">⬇ PDF</button>
-    <button class="btn btn-secondary btn-sm" onclick="event.stopPropagation();duplicaPrev('${id}')">⧉ Usa come modello</button>
-    <label style="display:inline-flex;align-items:center;gap:6px;font-size:11px;color:var(--sub);font-weight:600">Stato:
-      <select class="status-select" style="${statoStyle[p.stato||'bozza']||statoStyle.bozza}" onclick="event.stopPropagation()" onchange="cambiaStato('${id}',this.value)">
-        <option value="bozza" ${p.stato==='bozza'?'selected':''}>📝 Bozza</option>
-        <option value="inviato" ${p.stato==='inviato'?'selected':''}>📤 Inviato</option>
-        <option value="accettato" ${p.stato==='accettato'?'selected':''}>✅ Accettato</option>
-        <option value="rifiutato" ${p.stato==='rifiutato'?'selected':''}>❌ Rifiutato</option>
-      </select>
-    </label>
-    <button class="btn btn-sm" style="background:var(--red-lt);color:var(--red);border:none" onclick="event.stopPropagation();elimina('${id}')">✕</button>
-  </div>`);
-  return `<div class="prev-item${vecchio?' prev-vecchio':''}" role="button" tabindex="0" onclick="${!vecchio?`apriPrev('${id}')`:''}">
-    <div class="prev-item-top">
-      <div>
-        <div class="prev-item-name">${esc(p.cliente?.nome||'')||'<span style="color:var(--sub)">Senza nome</span>'} ${esc(p.cliente?.cognome||'')}</div>
-        <div class="prev-item-num">${esc(numDoc(p.numero))} · ${esc(p.data||'')}${vecchio?'':` · ${nLoc} ${nLoc===1?'locale':'locali'}`}</div>
-        ${p.stato==='inviato'&&p.inviatoIl?`<div class="prev-item-num">${daQuanto(p.inviatoIl)}</div>`:''}
-      </div>
-      <span class="badge ${statoColors[p.stato]||'badge-gray'}">${esc(p.stato||'bozza')}</span>
-    </div>
-    <div class="prev-item-bottom">
-      <span class="prev-item-tot">€${(p.totale||0).toLocaleString('it-IT',{minimumFractionDigits:2,maximumFractionDigits:2})}</span>
-      <span class="prev-item-info">${esc(p.cliente?.indirizzo||'')}</span>
-    </div>
-    ${azioni}
+  const id=escJs(p.id), nome=nomeCliente(p), n=(p.locali||[]).length;
+  if(p.v!==2) return `<div class="prev-item prev-vecchio"><div class="prev-item-old">
+      <span class="prev-item-name">${esc(nome)||'Senza nome'}</span><span class="prev-item-num">Vecchia versione dell'app: non si apre più</span></div>
+      ${compact?'':`<button type="button" class="btn btn-via" onclick="elimina('${id}')">Elimina</button>`}</div>`;
+  const dove=[p.cliente?.indirizzo||numDoc(p.numero), n?`${n}\u00a0${n===1?'stanza':'stanze'}`:''].filter(Boolean).join(', ');
+  const tel=String(p.cliente?.tel||'').replace(/[^+\d]/g,''), stato=STATI[p.stato]?p.stato:'bozza';
+  return `<div class="prev-item">
+    <button type="button" class="prev-item-apri" onclick="apriPrev('${id}')">
+      <span class="prev-item-s"><span class="prev-item-name">${esc(nome)||'Senza nome'}</span><span class="prev-item-num">${esc(dove)}</span>${stato==='inviato'&&p.inviatoIl?`<span class="prev-item-num">${daQuanto(p.inviatoIl)}</span>`:''}</span>
+      <span class="prev-item-d"><span class="prev-item-tot">${p.totale>0?soldi(p.totale):'—'}</span><span class="chip-st ${stato}">${statoTesto(p)}</span></span></button>
+    ${compact?'':`${daRichiamare(p)&&tel.length>5?`<a class="prev-item-tel" href="tel:${tel}" aria-label="Chiama ${esc(nome||'il cliente')}">${ico('tel')}</a>`:''}<button type="button" class="prev-item-altro" aria-label="Altre azioni: ${esc(nome||'senza nome')}" onclick="azioniPrev('${id}')">${ico('altro')}</button>`}
   </div>`;
 }
-
-// "Inviato da 12 giorni": per ricordarsi di richiamare il cliente.
-function daQuanto(ts){
-  const g=Math.floor((Date.now()-ts)/864e5);
-  return g<1 ? 'Inviato oggi' : (g===1 ? 'Inviato ieri' : `Inviato da ${g} giorni`+(g>=7?' · conviene richiamare il cliente':''));
+// I tre puntini di un preventivo: stato, PDF, copia, telefono, elimina.
+function azioniPrev(id){
+  const p=preventivi.find(x=>String(x.id)===String(id)); if(!p) return;
+  const i=escJs(p.id), tel=String(p.cliente?.tel||'').replace(/[^+\d]/g,'');
+  const az=(ic,t,cosa,cl)=>`<button type="button" class="az${cl?' '+cl:''}" onclick="azPrev('${cosa}','${i}')">${ico(ic)}<span>${t}</span></button>`;
+  wzFoglio(`<div class="wz-sh-head"><h3>${esc(nomeCliente(p))||'Senza nome'}</h3><button type="button" class="q-x" data-sh="close" aria-label="Chiudi">${ico('x')}</button></div>
+    <p class="wz-lead">${esc(numDoc(p.numero))}, ${esc(p.data||'')}</p>
+    <div class="azioni"><div class="seg-st" role="group" aria-label="Stato">${Object.keys(STATI).map(k=>`<button type="button" class="${(p.stato||'bozza')===k?'on':''}" aria-pressed="${(p.stato||'bozza')===k}" onclick="azPrev('${k}','${i}')">${k==='accettato'&&p.firma?'Firmato':STATI[k]}</button>`).join('')}</div>
+    ${az('foglio','Vedi il PDF','pdf')}${az('copia','Usa come modello','modello')}${tel.length>5?`<a class="az" href="tel:${tel}" style="color:inherit;text-decoration:none">${ico('tel')}<span>Chiama ${esc(p.cliente.tel)}</span></a>`:''}${az('cestino','Elimina','elimina','via')}</div>`);
 }
+function azPrev(cosa,id){
+  if(STATI[cosa]){ cambiaStato(id,cosa); azioniPrev(id); return; }
+  wzChiudiScheda(true);
+  if(cosa==='pdf') pdfById(id);
+  else if(cosa==='modello') duplicaPrev(id);
+  else if(cosa==='elimina') elimina(id);
+}
+
+function daQuanto(ts){ const g=giorniDa(ts); return g<1 ? 'Inviato oggi' : (g===1 ? 'Inviato ieri' : `Inviato da ${g} giorni`); }
 function cambiaStato(id,stato){
   const p=preventivi.find(p=>String(p.id)===String(id));
-  if(!p) return;
+  if(!p || (p.stato||'bozza')===stato) return;
+  if(p.firma && stato!=='accettato'){
+    if(!confirm('Questo preventivo è firmato dal cliente.\nCambiando lo stato la firma si toglie. Continuo?')) return;
+    delete p.firma;
+  }
   p.stato=stato; p.mod=Date.now(); if(stato==='inviato') p.inviatoIl=Date.now();
-  if(doc && String(doc.id)===String(id)){ doc.stato=stato; if(p.inviatoIl) doc.inviatoIl=p.inviatoIl; }
+  if(doc && String(doc.id)===String(id)){ doc.stato=stato; if(p.inviatoIl) doc.inviatoIl=p.inviatoIl; if(!p.firma) delete doc.firma; }
   Store.savePreventivi(preventivi); aggStats();
 }
 
@@ -920,15 +943,15 @@ function esportaBackup(){
     a.download=`facile-preventivo-backup-${new Date().toISOString().slice(0,10)}.json`;
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(()=>URL.revokeObjectURL(url),1000);
-    if(msg){ msg.textContent='✓ Backup esportato'; msg.style.color='var(--green)'; setTimeout(()=>{msg.textContent='';},3000); }
+    if(msg){ msg.textContent='Copia salvata'; msg.style.color='var(--green)'; setTimeout(()=>{msg.textContent='';},3000); }
   }catch(e){
-    if(msg){ msg.textContent='✕ Errore: '+e.message; msg.style.color='var(--red)'; }
+    if(msg){ msg.textContent='Non ci sono riuscito: '+e.message; msg.style.color='var(--red)'; }
   }
 }
 
 function importaBackup(file){
   if(!file) return;
-  if(!confirm('L\'importazione sostituira tutti i dati attuali. Continuare?')) return;
+  if(!confirm('I preventivi del file prendono il posto di quelli che hai adesso. Continuo?')) return;
   const reader=new FileReader();
   reader.onload=()=>{
     const msg=document.getElementById('backupMsg');
@@ -940,12 +963,12 @@ function importaBackup(file){
       if(data.listino && typeof data.listino==='object') Store.saveListino(data.listino);
       Store.savePreventivi(preventivi);
       Store.saveImpresa(impresa);
-      if(msg){ msg.textContent='✓ Backup ripristinato'; msg.style.color='var(--green)'; setTimeout(()=>{msg.textContent='';},3000); }
+      if(msg){ msg.textContent='Preventivi ripresi dal file'; msg.style.color='var(--green)'; setTimeout(()=>{msg.textContent='';},3000); }
       caricaImpresa();
       aggStats();
       if(document.getElementById('page-lista').classList.contains('active')) renderLista();
     }catch(e){
-      if(msg){ msg.textContent='✕ File non valido: '+e.message; msg.style.color='var(--red)'; }
+      if(msg){ msg.textContent='Questo file non va bene: '+e.message; msg.style.color='var(--red)'; }
     }
   };
   reader.readAsText(file);
@@ -1071,10 +1094,10 @@ const Abbo = {
     if(!st) return;
     if(this.attivo()){
       const s=Store._read('mv_abbo',{fine:0});
-      st.textContent='✅ Abbonamento attivo'+(s.fine?(' · rinnovo '+new Date(s.fine).toLocaleDateString('it-IT')):'');
+      st.textContent='Abbonamento attivo'+(s.fine?(', si rinnova il '+new Date(s.fine).toLocaleDateString('it-IT')):'');
       const b=document.getElementById('abboBtns'); if(b) b.style.display='none';
     } else {
-      st.textContent=`Piano gratuito: ${Math.min(this.usati(),LIMITE_PREV_GRATIS)}/${LIMITE_PREV_GRATIS} preventivi usati`+(this.rimasti()?` (${this.rimasti()} rimasti)`:' — limite raggiunto');
+      st.textContent=`Piano gratuito: ${Math.min(this.usati(),LIMITE_PREV_GRATIS)}/${LIMITE_PREV_GRATIS} preventivi usati`+(this.rimasti()?`, ne restano ${this.rimasti()}`:', finiti');
       const b=document.getElementById('abboBtns'); if(b) b.style.display='';
     }
   }
@@ -1085,55 +1108,49 @@ const Abbo = {
 //  Tour a passi: tooltip "a riflettore" sugli elementi veri della UI
 //  (spot con box-shadow gigante) + card con mockup illustrati.
 //  Parte una volta sola per dispositivo (mv_guida); si rivede da
-//  Impostazioni → Guida.
+//  Impresa → Rivedi la guida.
 // ══════════════════════════════════════════════════════════
 const GUIDA_PASSI=[
-  { titolo:'Benvenuto in Facile Preventivo! 👋',
-    testo:'In un minuto ti mostro come si lavora: locali, misure, lavori e un PDF pronto da inviare.',
+  { titolo:'Benvenuto in Facile Preventivo',
+    testo:'Disegni la casa, prendi le misure, scegli i lavori e fai firmare. Ti mostro dove si trova tutto.',
     mock:'flusso' },
-  { el:'wz', page:'nuovo', titolo:'1 · Scegli come partire',
-    testo:'Disegna la pianta col dito, oppure scrivi le stanze in un elenco. Poi l\'app ti accompagna in tre passi, sempre gli stessi.' },
-  { el:'tab-nuovo', page:'nuovo', titolo:'2 · Misure e lavori',
-    testo:'Metti le misure (o prezza a corpo), poi spunti i lavori: le quantità (m² di pareti, soffitto, pavimento) le calcola l\'app.',
+  { el:'tileDisegna', page:'lista', titolo:'Parti dalla pianta',
+    testo:'Tracci i muri col dito e scrivi le misure. I metri quadri li calcola l\'app.' },
+  { el:'tileElenco', page:'lista', titolo:'Oppure dalle stanze',
+    testo:'Per un lavoro veloce scrivi solo l\'elenco. Il disegno si può aggiungere anche dopo.',
     mock:'preventivo' },
-  { el:'tab-lista', page:'nuovo', titolo:'3 · Bozze e preventivi fatti',
-    testo:'Qui ritrovi tutto, filtrato per stato (bozza, inviato, accettato, rifiutato). Ogni preventivo diventa un PDF da inviare con un tocco.',
+  { el:'tab-lista', page:'lista', titolo:'Tutti i preventivi',
+    testo:'Bozze, inviati e firmati restano in questa pagina. Dai tre puntini trovi PDF, stato e copia.',
     mock:'pdf' },
-  { el:'tab-impostazioni', page:'nuovo', titolo:'4 · I dati della tua impresa',
-    testo:'Nome, P.IVA e contatti finiscono nell\'intestazione dei PDF; qui c\'è anche il listino prezzi. Compilali prima del primo invio.' },
-  { el:'pageMenuBtn', page:'nuovo', titolo:'5 · Dati al sicuro ☁️',
-    testo:'Con l\'accesso, i documenti si sincronizzano sul cloud: li ritrovi su ogni dispositivo. Buon lavoro! 💪' }
+  { el:'tab-prezzi', page:'lista', titolo:'I tuoi prezzi',
+    testo:'Li scrivi una volta e li ritrovi in ogni preventivo nuovo.' },
+  { el:'tab-impostazioni', page:'lista', titolo:'La tua impresa',
+    testo:'Nome, partita IVA e contatti escono in cima ai PDF: compilali prima del primo invio.' }
 ];
 
-// Mockup illustrativi (SVG inline, colori dell'app).
+// Disegni illustrativi (SVG inline, colori dell'app).
 function mockGuida(tipo){
-  const W=250,H=110;
-  const scheda=(x,e,lbl)=>`
-    <rect x="${x}" y="18" width="62" height="74" rx="8" fill="#fff" stroke="#E4E7EC" stroke-width="1.5"/>
-    <text x="${x+31}" y="50" text-anchor="middle" font-size="20">${e}</text>
-    <text x="${x+31}" y="80" text-anchor="middle" font-size="9" fill="#6B7280" font-weight="600">${lbl}</text>`;
-  const freccia=(x)=>`<text x="${x}" y="60" text-anchor="middle" font-size="14" fill="#2563EB" font-weight="700">→</text>`;
-  if(tipo==='flusso') return `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" xmlns="http://www.w3.org/2000/svg">
-    ${scheda(8,'🏠','Locali')}${freccia(85)}${scheda(94,'📐','Misure e lavori')}${freccia(171)}${scheda(180,'📄','PDF')}
-  </svg>`;
-  if(tipo==='preventivo') return `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" xmlns="http://www.w3.org/2000/svg">
-    <rect x="30" y="8" width="190" height="94" rx="10" fill="#fff" stroke="#E4E7EC" stroke-width="1.5"/>
-    <text x="44" y="30" font-size="12" font-weight="700" fill="#111827">Soggiorno</text>
-    <text x="206" y="30" font-size="10" fill="#2563EB" font-weight="700" text-anchor="end">64,8 m² pareti</text>
-    ${[0,1,2].map(i=>`
-      <rect x="44" y="${40+i*18}" width="11" height="11" rx="3" fill="${i<2?'#2563EB':'#fff'}" stroke="#2563EB" stroke-width="1.3"/>
-      ${i<2?`<text x="49.5" y="${49+i*18}" text-anchor="middle" font-size="8" fill="#fff" font-weight="700">✓</text>`:''}
-      <rect x="62" y="${42+i*18}" width="${[96,72,84][i]}" height="7" rx="3.5" fill="#E4E7EC"/>`).join('')}
-  </svg>`;
+  const W=250,H=110, B='#12469B', apri=`<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" xmlns="http://www.w3.org/2000/svg">`;
+  const f='font-family="Inter,-apple-system,sans-serif"';
+  if(tipo==='flusso') return apri+['pianta','laser','lista','firma'].map((n,i)=>`
+    <rect x="${9+i*60}" y="22" width="52" height="52" rx="14" fill="${i===3?B:'#fff'}"/>
+    <svg x="${21+i*60}" y="34" width="28" height="28" fill="none" stroke="${i===3?'#fff':B}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-${n}"/></svg>
+    <text x="${35+i*60}" y="93" text-anchor="middle" font-size="12" font-weight="500" fill="#3D4A61" ${f}>${['Disegna','Misura','Lavori','Firma'][i]}</text>`).join('')+'</svg>';
+  if(tipo==='preventivo') return apri+`
+    <rect x="25" y="8" width="200" height="94" rx="12" fill="#fff"/>
+    ${[['Posa pavimento','53,30 m²'],['Tinteggiatura','142,8 m²'],['Massetto','53,30 m²']].map((r,i)=>`
+      <rect x="38" y="${20+i*27}" width="16" height="16" rx="5" fill="${i<2?B:'#fff'}" stroke="${i<2?B:'#8390A6'}" stroke-width="1.4"/>
+      ${i<2?`<path d="M42 ${28.5+i*27}l3 3 5.5-6" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>`:''}
+      <text x="63" y="${33+i*27}" font-size="12" font-weight="600" fill="${i<2?'#0C1222':'#4E5B70'}" ${f}>${r[0]}</text>
+      <text x="213" y="${33+i*27}" font-size="11.5" text-anchor="end" fill="#56637A" ${f}>${r[1]}</text>`).join('')}</svg>`;
   // 'pdf'
-  return `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" xmlns="http://www.w3.org/2000/svg">
-    <rect x="85" y="6" width="80" height="98" rx="6" fill="#fff" stroke="#E4E7EC" stroke-width="1.5"/>
-    <rect x="93" y="14" width="42" height="8" rx="3" fill="#2563EB"/>
-    ${[0,1,2,3].map(i=>`<rect x="93" y="${30+i*11}" width="${[64,56,60,44][i]}" height="5" rx="2.5" fill="#E4E7EC"/>`).join('')}
-    <rect x="93" y="78" width="64" height="10" rx="3" fill="#111827"/>
-    <line x1="93" y1="97" x2="125" y2="97" stroke="#6B7280" stroke-width="1"/>
-    <text x="109" y="94" text-anchor="middle" font-size="6" fill="#9CA3AF">firma</text>
-    <text x="173" y="60" font-size="16">✅</text>
+  return apri+`
+    <rect x="80" y="5" width="90" height="100" rx="5" fill="#fff"/>
+    <rect x="90" y="14" width="44" height="7" rx="2" fill="${B}"/>
+    ${[0,1,2,3].map(i=>`<rect x="90" y="${29+i*10}" width="${[70,58,64,46][i]}" height="4" rx="2" fill="#D5DCE8"/>`).join('')}
+    <rect x="116" y="70" width="44" height="6" rx="2" fill="#0C1222"/>
+    <path d="M91 92c5-1 6-11 9-11s-2 10 1 10 3-4 5-4 1 3 3 3 2-1 4-1.5" fill="none" stroke="#14264F" stroke-width="1.6" stroke-linecap="round"/>
+    <circle cx="170" cy="92" r="13" fill="#1E9E5A"/><path d="M164 92l4 4 8-8.5" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
   </svg>`;
 }
 
@@ -1152,7 +1169,7 @@ const Guida={
     if(!this.passi.length) this.passi = lista;
     this.flag = flag || 'mv_guida';
     this.i=0;
-    if(lista===GUIDA_PASSI) goPage('nuovo');
+    if(lista===GUIDA_PASSI){ cercaLista(false); goPage('lista'); }
     this._render();
   },
   chiudi(){
@@ -1193,7 +1210,7 @@ const Guida={
           <div class="guida-dots">${self.passi.map((_,j)=>`<span class="guida-dot${j===self.i?' on':''}"></span>`).join('')}</div>
           <div class="guida-btns">
             <button class="btn btn-secondary btn-sm" onclick="Guida.chiudi()">Salta</button>
-            <button class="btn btn-primary btn-sm" onclick="Guida.avanti()">${ultimo?'Fine ✓':(self.i===0?'Inizia →':'Avanti →')}</button>
+            <button class="btn btn-primary btn-sm" onclick="Guida.avanti()">${ultimo?'Ho capito':(self.i===0?'Vediamo':'Avanti')}</button>
           </div>
         </div>`;
       // posizione: sotto il target se c'è spazio, sopra altrimenti, centrata se
@@ -1245,11 +1262,21 @@ function avviaGuidaPrimoUso(){
    schermo (visualViewport), così la casella dove si scrive resta sopra la tastiera. */
 (function(){
   const vv=typeof window!=='undefined' && window.visualViewport; if(!vv) return;
-  const agg=()=>{ const st=document.documentElement.style; st.setProperty('--vv-top', vv.offsetTop+'px'); st.setProperty('--vv-h', vv.height+'px'); };
+  let piena=0, larga=0;
+  const agg=()=>{
+    const st=document.documentElement.style; st.setProperty('--vv-top', vv.offsetTop+'px'); st.setProperty('--vv-h', vv.height+'px');
+    // tastiera aperta: si scrive in un campo e lo schermo visibile si è accorciato di molto
+    if(larga!==vv.width){ larga=vv.width; piena=0; }
+    piena=Math.max(piena, vv.height);
+    const a=document.activeElement, scrivo=!!a && /^(INPUT|TEXTAREA)$/.test(a.tagName);
+    document.body.classList.toggle('tastiera', scrivo && vv.height<piena*.75);
+  };
   vv.addEventListener('resize', agg); vv.addEventListener('scroll', agg); agg();
+  document.addEventListener('focusout', ()=>setTimeout(agg,60));
 })();
 
 document.addEventListener('DOMContentLoaded',()=>{
+  try{ modoSole(localStorage.getItem('mv_sole')==='1', true); }catch(e){}
   wzInit();
   wzNuovo();
   aggStats();
