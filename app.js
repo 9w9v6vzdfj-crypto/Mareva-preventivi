@@ -251,13 +251,25 @@ function apriPrev(id){
   if(wzApri(id)) goPage('nuovo');
 }
 /* La fascia in alto del telefono prende il colore della schermata aperta. */
+let temaOra='';
 function tema(){
   const m=document.getElementById('metaTema'); if(!m || !m.setAttribute) return;
   const vis=id=>{ const e=document.getElementById(id); return !!e && e.hidden===false; };
   const blu=document.body.classList.contains('sole') ? '#FFFFFF' : '#12469B';
-  m.setAttribute('content', vis('firmaOv') ? (document.getElementById('firmaOv').dataset.tema||'#FFFFFF')
+  const c= vis('firmaOv') ? (document.getElementById('firmaOv').dataset.tema||'#FFFFFF')
     : vis('piantaOv') ? (vis('quotaModal') ? '#15181D' : (vis('v3d') ? '#EAF0F8' : blu))
-    : document.body.classList.contains('in-q') ? blu : '#F2F3F7');
+    : document.body.classList.contains('in-q') ? blu : '#F2F3F7';
+  if(c===temaOra) return;
+  temaOra=c; m.setAttribute('content', c); rileggiFascia(c);
+}
+/* L'iPhone dall'aggiornamento 26 non guarda più theme-color: copia lo sfondo dell'elemento fisso che sta in cima alla
+   pagina, e lo rilegge solo quando ne compare o ne sparisce uno. Se a cambiare colore è quello che c'è già (il foglio
+   che diventa scuro per misurare) la fascia resterebbe com'era: una striscia messa e subito tolta gliela fa rileggere. */
+function rileggiFascia(c){
+  if(typeof CSS==='undefined' || !CSS.supports || !CSS.supports('-webkit-touch-callout','none')) return;      // solo iPhone e iPad
+  const s=document.createElement('div'); s.setAttribute('aria-hidden','true');
+  s.style.cssText=`position:fixed;left:0;right:0;top:0;height:16px;z-index:2000;background:${c}`;
+  document.body.appendChild(s); requestAnimationFrame(()=>requestAnimationFrame(()=>s.remove()));
 }
 /* Modo sole: fondo bianco e linee blu, per leggere bene all'aperto. Resta scelto su questo telefono. */
 function modoSole(on, muto){
