@@ -8,7 +8,7 @@ const vm = require('vm');
 const path = require('path');
 const crypto = require('crypto');
 
-const FILES = ['app.js', 'foto.js', 'preventivo.js', 'pianta.js'];
+const FILES = ['app.js', 'foto.js', 'firma.js', 'preventivo.js', 'pianta.js'];
 
 let pass = 0, fail = 0;
 function check(name, ok, detail) {
@@ -562,7 +562,7 @@ prova9('6. Migliaia all\'italiana negli importi, decimali nelle misure', sb => {
 });
 prova9('7. Prezzo speciale: solo in quella stanza; il listino non cambia da solo', sb => {
   run(sb, `doc=normalizzaDoc(${JSON.stringify(DOC)}); doc.locali.forEach(l=>{l.lav={pp:true};}); wzStep=2; wzSel=1;
-    wzSheetInput({target:{dataset:{prezzo:'pp'}, value:'99', tagName:'INPUT'}});
+    wzInput({target:{dataset:{qui:'pp'}, value:'99', tagName:'INPUT'}});
     wzInput({target:{dataset:{prezzo:'tp'}, value:'8', tagName:'INPUT'}});`);
   const r = JSON.parse(run(sb, `JSON.stringify({p:doc.locali.slice(0,2).map(l=>locRighe(l,doc.prezzi).find(x=>x.nome==='Posa pavimento').p), doc:doc.prezzi.tp, lst:Store.loadListino()})`));
   run(sb, `wzClick({target:{closest:s=>s==='[data-a]'?{dataset:{a:'nel-listino'}}:null}});`);
@@ -700,6 +700,66 @@ prova9('Foto: due stanze unite tengono le foto di entrambe', sb => {
   const f = JSON.parse(run(sb, 'JSON.stringify(doc.locali.map(l=>l.foto))'));
   return { ok: f.length === 1 && f[0].length === 2, f };
 });
+
+// ── Firma del cliente, pagamenti, pianta azzurra (v54) ──
+const FIRMA = { t:[[60,180,120,90,180,200,260,110,340,190], [350,190,420,150]], nome:'Anna Bianchi', il:1766800000000, tot:1000 };
+prova9('Firma: dati strani scartati, numeri dentro al riquadro, niente codice nel PDF', sb => {
+  const r = JSON.parse(run(sb, `JSON.stringify([null, {}, {t:'x'}, {t:[]}, {t:[['a','b'],[NaN,1]]}, {t:[[-50,9999,10.4,20.6]],nome:'<img src=x onerror=1>',il:'x',tot:-3}, {t:Array(500).fill(Array(400).fill(5))}].map(Firma.valida))`));
+  run(sb, `var df=normalizzaDoc(Object.assign(${JSON.stringify(DOC)}, {firma:{t:[[60,180,120,90,180,200]],nome:'<img src=x onerror=1>',il:1766800000000,tot:5}}));`);
+  const pdf = run(sb, 'buildPdfPrev(df)');
+  return { ok: r.slice(0,5).every(x => x === null) && JSON.stringify(r[5].t) === '[[0,300,10,21]]' && r[5].il === 0 && r[5].tot === 0 && r[6].t.flat().length <= 4002
+    && pdf.includes('Firma del cliente') && pdf.includes('&lt;img src=x') && !pdf.includes('<img src=x'), r: r.slice(0,6), n: r[6].t.flat().length };
+});
+prova9('Firma: nel PDF con nome e data; senza firma resta la riga vuota', sb => {
+  run(sb, `var da=normalizzaDoc(${JSON.stringify(DOC)}), db=normalizzaDoc(Object.assign(${JSON.stringify(DOC)}, {firma:${JSON.stringify(FIRMA)}}));`);
+  const a = run(sb, 'buildPdfPrev(da)'), b = run(sb, 'buildPdfPrev(db)');
+  return { ok: a.includes('Firma cliente per accettazione') && !a.includes('aria-label="Firma del cliente"') && b.includes('aria-label="Firma del cliente"') && /Anna Bianchi, \d+ dicembre 2025, ore \d\d:\d\d/.test(b) };
+});
+prova9('Firma: il tratto si alleggerisce ma tiene la forma', sb => {
+  const s = []; for (let i = 0; i <= 200; i++) s.push(40 + i * 2.5, 150 + Math.sin(i / 9) * 60);
+  const q = JSON.parse(run(sb, `JSON.stringify(Firma._snellisci(${JSON.stringify(s)}, .9))`));
+  let max = 0;                 // distanza dei punti veri dalla spezzata che resta
+  for (let i = 0; i < s.length; i += 2) { let m = 1e9; for (let k = 2; k < q.length; k += 2) { const ax = q[k-2], ay = q[k-1], dx = q[k]-ax, dy = q[k+1]-ay, u = Math.max(0, Math.min(1, ((s[i]-ax)*dx + (s[i+1]-ay)*dy) / (dx*dx+dy*dy || 1))); m = Math.min(m, Math.hypot(s[i]-ax-u*dx, s[i+1]-ay-u*dy)); } max = Math.max(max, m); }
+  return { ok: q.length < s.length / 3 && max < 1.9, punti: q.length / 2, max };
+});
+prova9('Firma: chi riapre o copia il preventivo non se la porta dietro', sb => {
+  run(sb, `var fp=normalizzaDoc(Object.assign(${JSON.stringify(DOC)}, {id:77, stato:'accettato', firma:${JSON.stringify(FIRMA)}})); preventivi=[fp]; confirm=()=>false; cambiaStato(77,'bozza');`);
+  const no = JSON.parse(run(sb, 'JSON.stringify([preventivi[0].stato, !!preventivi[0].firma])'));
+  run(sb, `confirm=()=>true; cambiaStato(77,'inviato');`);
+  const si = JSON.parse(run(sb, 'JSON.stringify([preventivi[0].stato, !!preventivi[0].firma])'));
+  run(sb, `preventivi[0].firma=${JSON.stringify(FIRMA)}; preventivi[0].stato='accettato'; wzModello(77);`);
+  const m = JSON.parse(run(sb, 'JSON.stringify([!!doc.firma, doc.stato])'));
+  return { ok: no[0] === 'accettato' && no[1] && si[0] === 'inviato' && !si[1] && !m[0] && m[1] === 'bozza', no, si, m };
+});
+prova9('Pagamenti: le rate fanno sempre il totale, «saldo» prende quello che resta', sb => {
+  run(sb, `doc=normalizzaDoc(${JSON.stringify(DOC)});`);
+  const r = JSON.parse(run(sb, `JSON.stringify(["33% all'accordo, 33% a metà lavori, 34% a fine lavori", "30% all'accordo, saldo a fine lavori", "alla consegna", "30% subito, 30% dopo"].map(t=>{ doc.pagamento=t; const x=ratePagamento(doc); return x && [x.map(q=>q.pc), Math.round(x.reduce((a,q)=>a+q.imp,0)*100), Math.round(docTotali(doc).tot*100)]; }))`));
+  return { ok: r[0][1] === r[0][2] && r[0][2] > 0 && JSON.stringify(r[1][0]) === '[30,70]' && r[1][1] === r[1][2] && r[2] === null && r[3] === null, r };
+});
+prova9('Pianta azzurra: ogni stanza si tocca, quella scelta è segnata, le porte restano intere', sb => {
+  const due = [S9(0,0,5,0), S9(5,0,10,0), S9(0,10,5,10), S9(5,10,10,10), S9(0,0,0,10), S9(10,0,10,10), S9(5,0,5,10)];
+  pianta9(sb, due, [{ o:'H', c:0, a:0, b:240, val:3 }, { o:'H', c:0, a:240, b:480, val:2.5 }, { o:'V', c:0, a:0, b:480, val:4 }]);
+  run(sb, `doc.locali[0].nome='Sala'; doc.locali[1].nome='Camera'; doc.locali.forEach(l=>{ l.lav.pp=true; }); Pianta.compila(doc); Pianta.scala(doc); doc.pianta.infissi=[{id:'p',o:'V',x:0,y:doc.pianta.anteprima.box[3]/2,tipo:'porta',w:.9,h:2.1,sill:0,verso:0}]; Pianta._modifica(doc, doc.pianta.walls);`);
+  const senza = run(sb, `svgQuadro(doc,'lavori',180,220,2)`), box = JSON.parse(run(sb, 'JSON.stringify(doc.pianta.anteprima.box)')), vb = senza.match(/viewBox="([^"]+)"/)[1].split(' ').map(Number);
+  return { ok: (senza.match(/data-room=/g) || []).length === 2 && (senza.match(/class="st sel"/g) || []).length === 1 && senza.includes('Sala') && vb[0] < box[0] - 5 && !/NaN|undefined/.test(senza), vb, box };
+});
+prova9('Nomi delle stanze: scansano la porta se c\'è posto', sb => {
+  const r = JSON.parse(run(sb, `JSON.stringify([postoLibero(50,50,30,10,[[0,0,100,100]],[]), postoLibero(50,50,30,10,[[0,0,100,100]],[[40,40,60,60]]), postoLibero(10,10,60,60,[[0,0,20,20]],[[0,0,20,20]])])`));
+  const b = r[1], fuori = b.x + 15 <= 40 || b.x - 15 >= 60 || b.y + 5 <= 40 || b.y - 5 >= 60;
+  return { ok: r[0].x === 50 && r[0].y === 50 && fuori && b.x >= 15 && b.x <= 85 && b.y >= 5 && b.y <= 95 && r[2].x === 10, r };
+});
+prova9('PDF: totale e firme vanno a pagina nuova con l\'ultima stanza; con una stanza sola restano sotto la tabella', sb => {
+  run(sb, `dt=normalizzaDoc(${JSON.stringify(DOC)}); while(dt.locali.length<2) dt.locali.push(JSON.parse(JSON.stringify(dt.locali[0]))); dt.locali.forEach(l=>{ l.L=4; l.W=3; l.lav.pp=true; }); du=normalizzaDoc(JSON.parse(JSON.stringify(dt))); du.locali.length=1; du.cantiere=nuovoDoc().cantiere;`);
+  const conta = h => [(h.match(/<tbody/g) || []).length, h.lastIndexOf('Firma impresa') < h.lastIndexOf('</table>'), (h.match(/Firma impresa/g) || []).length], a = conta(run(sb, 'buildPdfPrev(dt)')), b = conta(run(sb, 'buildPdfPrev(du)'));
+  return { ok: a[0] >= 2 && a[1] && a[2] === 1 && b[0] === 1 && !b[1] && b[2] === 1, a, b };
+});
+{ // Senza internet deve bastare la copia salvata: tutto quello che la pagina carica è nell'elenco, e ogni file c'è.
+  const leggi = f => fs.readFileSync(path.join(__dirname, f), 'utf8');
+  const elenco = [...leggi('sw.js').split('const ASSETS')[1].split(']')[0].matchAll(/'\.\/([^']*)'/g)].map(m => m[1]).filter(Boolean);
+  const usati = [...leggi('index.html').matchAll(/(?:src|href)="(?!https?:|#|data:|mailto:|tel:)([^"?#]+)/g), ...leggi('style.css').matchAll(/url\(["']?(?!data:|#)([^)"'?#]+)/g)].map(m => m[1].replace(/^\.\//, ''));
+  const mancano = [...new Set(usati)].filter(f => !elenco.includes(f)), persi = elenco.filter(f => !fs.existsSync(path.join(__dirname, f)));
+  check('Senza internet: tutti i file della pagina sono nella copia salvata', elenco.length > 15 && usati.length > 8 && !mancano.length && !persi.length, JSON.stringify({ mancano, persi }));
+}
 
 console.log('\n' + (fail === 0 ? `🟢 TUTTO VERDE — ${pass} test superati` : `🔴 ${fail} test FALLITI (${pass} superati)`));
 process.exit(fail === 0 ? 0 : 1);

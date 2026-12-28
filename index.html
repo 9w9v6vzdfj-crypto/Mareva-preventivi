@@ -2,18 +2,21 @@
 <html lang="it">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Facile Preventivo</title>
 <meta name="description" content="Preventivi edili: locali, misure, lavori e PDF in pochi tocchi">
-<meta name="theme-color" content="#2563EB">
+<meta name="theme-color" id="metaTema" content="#F2F3F7">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Facile Preventivo">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon-192.png">
-<link rel="stylesheet" href="style.css?v=53">
+<link rel="preload" href="font/inter.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css?v=54">
 </head>
 <body>
+<!-- ═══ ICONE (una volta sola: qui e nel programma si usano con <use>) ═══ -->
+<svg class="sprite" aria-hidden="true" focusable="false"><symbol id="i-back" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol><symbol id="i-chev" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></symbol><symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.6 4.5L19 7.5"/></symbol><symbol id="i-meno" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol><symbol id="i-piu" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol><symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol><symbol id="i-undo" viewBox="0 0 24 24"><path d="M8.5 5L4.5 9l4 4"/><path d="M4.5 9H14a5.5 5.5 0 010 11h-3"/></symbol><symbol id="i-redo" viewBox="0 0 24 24"><path d="M15.5 5l4 4-4 4"/><path d="M19.5 9H10a5.5 5.5 0 000 11h3"/></symbol><symbol id="i-altro" viewBox="0 0 24 24"><circle cx="5.5" cy="12" r="1.3" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.3" fill="currentColor" stroke="none"/><circle cx="18.5" cy="12" r="1.3" fill="currentColor" stroke="none"/></symbol><symbol id="i-matita" viewBox="0 0 24 24"><path d="M4 20l1.2-4.7L16.3 4.2a2.1 2.1 0 013 0l.5.5a2.1 2.1 0 010 3L8.7 18.8 4 20z"/><path d="M14.3 6.2l3.5 3.5"/></symbol><symbol id="i-gomma" viewBox="0 0 24 24"><path d="M9 19.5l-5-5a1.8 1.8 0 010-2.5l8-8a1.8 1.8 0 012.5 0l5.5 5.5a1.8 1.8 0 010 2.5l-7.5 7.5z"/><path d="M8 8l8 8M9 19.5h11"/></symbol><symbol id="i-porta" viewBox="0 0 24 24"><path d="M5.5 21V4h11v17M3 21h18"/><path d="M13.2 12.5v.6"/></symbol><symbol id="i-finestra" viewBox="0 0 24 24"><path d="M4.5 4h15v16h-15zM12 4v16M4.5 12h15"/></symbol><symbol id="i-laser" viewBox="0 0 24 24"><path d="M3 8h9v8H3z"/><path d="M15 12h1.5M18.5 12H20"/><path d="M6 11h3"/></symbol><symbol id="i-lista" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11"/><path d="M4 6h1M4 12h1M4 18h1"/></symbol><symbol id="i-cerca" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.3-4.3"/></symbol><symbol id="i-cartella" viewBox="0 0 24 24"><path d="M3 6h6.5l2 2.5H21V19H3z"/></symbol><symbol id="i-cartellino" viewBox="0 0 24 24"><path d="M3.5 12V4h8L21 13.5 13 21.5z"/><circle cx="8" cy="8.5" r="1.2"/></symbol><symbol id="i-casa" viewBox="0 0 24 24"><path d="M4 21V9.5L12 3.5l8 6V21z"/><path d="M9.5 21v-6.5h5V21"/></symbol><symbol id="i-persona" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.5 3.5-7 8-7s8 2.5 8 7"/></symbol><symbol id="i-invia" viewBox="0 0 24 24"><path d="M21 3L3 10.5l7 3.5 3.5 7z"/><path d="M10 14l5-5"/></symbol><symbol id="i-tel" viewBox="0 0 24 24"><path d="M6.5 3h2.7l1.6 4.7-2 1.6a11 11 0 005.9 5.9l1.6-2 4.7 1.6v2.7a3 3 0 01-3 3A15 15 0 013.5 6a3 3 0 013-3z"/></symbol><symbol id="i-foglio" viewBox="0 0 24 24"><path d="M6 3h8l4.5 4.5V21H6z"/><path d="M14 3v4.5h4.5M9 12.5h6M9 16.5h6"/></symbol><symbol id="i-copia" viewBox="0 0 24 24"><path d="M9 9h11v11H9z"/><path d="M5.5 15H4V4h11v1.5"/></symbol><symbol id="i-firma" viewBox="0 0 24 24"><path d="M3 18c4-1 5-11 7.5-11S9 17 11.5 17s2.5-4 4-4 1 3.5 2.5 3.5 1.5-1 3-1.5"/></symbol><symbol id="i-mano" viewBox="0 0 24 24"><path d="M8 12.5V5.7a1.6 1.6 0 013.2 0V11V4.6a1.6 1.6 0 013.2 0V11 6a1.6 1.6 0 013.2 0v8.5a6.5 6.5 0 01-6.5 6.5c-3 0-4.5-1.5-6-4l-2.3-3.9a1.5 1.5 0 012.5-1.6z"/></symbol><symbol id="i-cancella" viewBox="0 0 24 24"><path d="M9 5h12v14H9l-6-7z"/><path d="M12.5 9.5l5 5M17.5 9.5l-5 5"/></symbol><symbol id="i-pianta" viewBox="0 0 24 24"><path d="M4 4h16v16H4zM12 4v7M4 11h8M12 15v5M12 15h3M18.5 15H20"/></symbol><symbol id="i-sole" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.5M12 19v2.5M2.5 12H5M19 12h2.5M5.3 5.3L7 7M17 17l1.7 1.7M18.7 5.3L17 7M7 17l-1.7 1.7"/></symbol><symbol id="i-cestino" viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></symbol><symbol id="i-metro" viewBox="0 0 24 24"><path d="M3 17L17 3l4 4L7 21z"/><path d="M7 13l2 2M10 10l2 2M13 7l2 2"/></symbol><symbol id="i-centra" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></symbol><symbol id="i-cubo" viewBox="0 0 24 24"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M4 7.5l8 4.5 8-4.5M12 12v9"/></symbol><symbol id="i-aiuto" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.6 2.6 0 115 .8c0 1.7-2.5 1.9-2.5 3.7"/><circle cx="12" cy="17.2" r="0.6" fill="currentColor" stroke="none"/></symbol><symbol id="i-muri" viewBox="0 0 24 24"><path d="M4 4h16v16H4zM8 8h8v8H8z"/></symbol><symbol id="i-largo" viewBox="0 0 24 24"><path d="M3 12h18M7 8l-4 4 4 4M17 8l4 4-4 4"/></symbol><symbol id="i-alto" viewBox="0 0 24 24"><path d="M12 3v18M8 7l4-4 4 4M8 17l4 4 4-4"/></symbol><symbol id="i-angolo" viewBox="0 0 24 24"><path d="M5 5v14h14"/></symbol><symbol id="i-nuvola" viewBox="0 0 24 24"><path d="M7 18.5a4 4 0 01-.5-8 5.5 5.5 0 0110.6-1A4.5 4.5 0 0117 18.5z"/></symbol><symbol id="i-stampa" viewBox="0 0 24 24"><path d="M7 9V4h10v5M7 17H4V9h16v8h-3"/><path d="M7 14h10v6H7z"/></symbol></svg>
 <!-- ═══ SCHERMATA DI ACCESSO (cancello: l'app sta sotto, coperta finché non entri) ═══ -->
 <div id="authGate">
   <div class="auth-box">
@@ -62,361 +65,326 @@
 
 <div class="app">
 
-<!-- HEADER -->
-<nav class="topnav">
-  <div class="brand">Facile<span>Preventivo</span></div>
-  <div class="topnav-right">
-    <button class="page-menu-btn" id="pageMenuBtn" onclick="toggleAccountMenu(event)">
-      <span id="pageTitle">Nuovo</span><span class="page-menu-caret">▾</span>
-    </button>
-    <div class="account-menu" id="accountMenu" onclick="event.stopPropagation()">
-      <div class="account-menu-email" id="accountEmail">—</div>
-      <div class="account-menu-sync" id="syncStato">📴 Solo su questo dispositivo</div>
-      <button class="account-menu-item" onclick="Sync.ora()">🔄 Sincronizza ora</button>
-      <button class="account-menu-item" onclick="esci()">↩&nbsp; Esci</button>
+<!-- INTESTAZIONE delle tre pagine -->
+<header class="testa" id="testa">
+  <h1 id="pageTitle">Preventivi</h1>
+  <button type="button" class="tondo" id="btnCerca" aria-label="Cerca un preventivo" aria-expanded="false" onclick="cercaLista()"><svg class="ico" aria-hidden="true"><use href="#i-cerca"/></svg></button>
+</header>
+
+<!-- ═══ ELENCO (prima pagina) ═══ -->
+<main class="page active" id="page-lista">
+  <div class="cerca" id="cercaBox" hidden><input class="input" id="cercaTesto" type="search" autocomplete="off" placeholder="Cliente, via o numero" aria-label="Cerca per cliente, via o numero" oninput="cercaScritto(this.value)"></div>
+  <div class="riquadri" id="riquadri">
+    <button type="button" class="riq riq-blu" id="tileDisegna" onclick="nuovoPreventivo('disegno')"><svg class="riq-casa" viewBox="-6 -6 108 136" aria-hidden="true"><path d="M-3.3-3.3H91.5V117.9H-3.3zM0 0h55.4v56.7H0zM56.7 0h31.5v56.7H56.7zM0 58h88.2v15H0zM0 74.3h55.4v40.4H0zM56.7 74.3h31.5v40.4H56.7z" stroke-width="1.1"/><path class="via" d="M41.9 57.3h10.7M60.2 57.3h10.7M41.9 73.7h10.7M60.2 73.7h10.7M-1.6 59.6v11.9" stroke-width="3.2"/><path d="M52.3 56.7V46.6M60.5 56.7V46.6M52.3 74.3v10.1M60.5 74.3v10.1M0 59.9h11.3" stroke-width="1.3"/><path d="M42.2 56.7a10 10 0 0110-10M70.6 56.7a10 10 0 00-10-10M42.2 74.3a10 10 0 0010 10M70.6 74.3a10 10 0 01-10 10M0 71.2a11.3 11.3 0 0011.3-11.3" stroke-width=".7"/><path class="via" d="M20.2-1.6h15.1M64.9-1.6H80M20.2 116.3h15.1M68 116.3h8.9" stroke-width="3.2"/><path d="M20.2-3.3h15.1V0H20.2zM20.2-1.6h15.1M64.9-3.3H80V0H64.9zM64.9-1.6H80M20.2 114.7h15.1v3.2H20.2zM20.2 116.3h15.1M68 114.7h8.9v3.2H68zM68 116.3h8.9" stroke-width=".9"/></svg><b>Disegna<br>la pianta</b></button>
+    <button type="button" class="riq" id="tileElenco" onclick="nuovoPreventivo('manuale')"><svg class="ico riq-ico" aria-hidden="true"><use href="#i-lista"/></svg><b>Senza<br>disegno</b></button>
+  </div>
+  <div id="listaContent"></div>
+</main>
+
+<!-- ═══ I MIEI PREZZI ═══ -->
+<main class="page" id="page-prezzi">
+  <p class="lead">Li ritrovi in ogni preventivo nuovo. Tocca un prezzo per cambiarlo.</p>
+  <div id="prezziContent"></div>
+</main>
+
+<!-- ═══ IMPRESA ═══ -->
+<main class="page" id="page-impostazioni">
+
+  <h2 class="gruppo">Come esci sul PDF</h2>
+  <div class="card"><div id="impPreview" class="imp-prev"></div></div>
+
+  <h2 class="gruppo">Dati dell’impresa <span id="impSavedMsg" class="salvato" role="status"></span></h2>
+  <div class="card">
+    <div class="field"><label class="label" for="impNome">Nome impresa</label>
+      <input class="input" id="impNome" placeholder="Es. Rossi Costruzioni" oninput="salvaImpresa()"></div>
+    <div class="field"><label class="label" for="impPiva">P.IVA o codice fiscale</label>
+      <input class="input" id="impPiva" placeholder="IT00000000000" oninput="salvaImpresa()"></div>
+    <div class="row2">
+      <div class="field"><label class="label" for="impTel">Telefono</label>
+        <input class="input" id="impTel" type="tel" placeholder="+39 333…" oninput="salvaImpresa()"></div>
+      <div class="field"><label class="label" for="impEmail">Email</label>
+        <input class="input" id="impEmail" type="email" placeholder="info@…" oninput="salvaImpresa()"></div>
+    </div>
+    <div class="field"><label class="label" for="impIndirizzo">Indirizzo</label>
+      <input class="input" id="impIndirizzo" placeholder="Via Roma 1, Milano" oninput="salvaImpresa()"></div>
+    <div class="field"><label class="label" for="impSito">Sito web, se c’è</label>
+      <input class="input" id="impSito" placeholder="www.esempio.it" oninput="salvaImpresa()"></div>
+  </div>
+
+  <div id="abboCard" style="display:none">
+    <h2 class="gruppo">Abbonamento</h2>
+    <div class="card">
+      <p class="testo" id="abboStato">—</p>
+      <div class="btn-row" id="abboBtns">
+        <button class="btn btn-primary" onclick="Abbo.checkout('annuale')">Annuale, 29,99 €</button>
+        <button class="btn btn-secondary" onclick="Abbo.checkout('mensile')">Mensile, 2,99 €</button>
+      </div>
     </div>
   </div>
-</nav>
 
-<!-- ═══ PREVENTIVO (flusso a passi: tutto generato da preventivo.js) ═══ -->
-<div class="page page-wz active" id="page-nuovo">
+  <h2 class="gruppo">Account</h2>
+  <div class="card card-righe">
+    <div class="riga-info"><svg class="ico" aria-hidden="true"><use href="#i-nuvola"/></svg><span><b id="accountEmail">Senza account</b><span id="syncStato">Solo su questo dispositivo</span></span></div>
+    <button type="button" class="riga-az" onclick="Sync.ora()">Sincronizza ora<svg class="ico" aria-hidden="true"><use href="#i-chev"/></svg></button>
+    <button type="button" class="riga-az" onclick="esci()">Esci dall’account<svg class="ico" aria-hidden="true"><use href="#i-chev"/></svg></button>
+  </div>
+
+  <h2 class="gruppo">Copia di sicurezza</h2>
+  <div class="card">
+    <p class="testo">Salva tutti i preventivi in un file, o riprendili da un file salvato prima. Le foto dei locali non sono comprese: restano solo su questo telefono.</p>
+    <div class="btn-row">
+      <button class="btn btn-secondary" onclick="esportaBackup()">Salva in un file</button>
+      <button class="btn btn-secondary" onclick="document.getElementById('backupInput').click()">Riprendi da un file</button>
+      <input type="file" id="backupInput" accept="application/json,.json" style="display:none" onchange="importaBackup(this.files[0])">
+    </div>
+    <div id="backupMsg" class="esito" role="status"></div>
+  </div>
+
+  <h2 class="gruppo">Aiuto</h2>
+  <div class="card card-righe">
+    <button type="button" class="riga-az" onclick="Guida.avvia()">Rivedi la guida<svg class="ico" aria-hidden="true"><use href="#i-chev"/></svg></button>
+    <a class="riga-az" href="privacy.html" target="_blank" rel="noopener">Privacy<svg class="ico" aria-hidden="true"><use href="#i-chev"/></svg></a>
+    <a class="riga-az" href="termini.html" target="_blank" rel="noopener">Termini di servizio<svg class="ico" aria-hidden="true"><use href="#i-chev"/></svg></a>
+  </div>
+</main>
+
+<!-- ═══ IL PREVENTIVO APERTO (tutto generato da preventivo.js) ═══ -->
+<div class="page page-q" id="page-nuovo">
   <div id="wz"></div>
 </div>
 
-<!-- ═══ ARCHIVIO ═══ -->
-<div class="page" id="page-lista">
-  <div id="listaContent"></div>
-</div>
-
-<!-- ═══ IMPOSTAZIONI ═══ -->
-<div class="page" id="page-impostazioni">
-
-  <div class="card">
-    <div class="card-header">
-      <div class="card-title"><div class="card-icon">🏢</div> Dati impresa</div>
-    </div>
-    <div class="card-body">
-      <div class="field"><label class="label">Nome impresa *</label>
-        <input class="input" id="impNome" placeholder="Es. Rossi Costruzioni" oninput="salvaImpresa()"></div>
-      <div class="field"><label class="label">P.IVA / C.F.</label>
-        <input class="input" id="impPiva" placeholder="IT00000000000" oninput="salvaImpresa()"></div>
-      <div class="row2">
-        <div class="field"><label class="label">Telefono</label>
-          <input class="input" id="impTel" type="tel" placeholder="+39 333…" oninput="salvaImpresa()"></div>
-        <div class="field"><label class="label">Email</label>
-          <input class="input" id="impEmail" type="email" placeholder="info@…" oninput="salvaImpresa()"></div>
-      </div>
-      <div class="field"><label class="label">Indirizzo</label>
-        <input class="input" id="impIndirizzo" placeholder="Via Roma 1, Milano" oninput="salvaImpresa()"></div>
-      <div class="field"><label class="label">Sito web (opzionale)</label>
-        <input class="input" id="impSito" placeholder="www.esempio.it" oninput="salvaImpresa()"></div>
-      <div id="impSavedMsg" style="text-align:center;font-size:13px;color:var(--green);font-weight:600;min-height:20px;margin-top:4px"></div>
-    </div>
-  </div>
-
-  <div class="card">
-    <div class="card-header">
-      <div class="card-title"><div class="card-icon">📄</div> Anteprima intestazione PDF</div>
-    </div>
-    <div class="card-body">
-      <div id="impPreview" style="border:1.5px solid var(--border);border-radius:8px;padding:14px;font-size:13px">
-        <div style="font-size:18px;font-weight:800;color:var(--text)">Facile Preventivo</div>
-        <div style="font-size:11px;color:var(--sub);margin-top:2px">Inserisci i dati impresa per personalizzare il PDF</div>
-      </div>
-    </div>
-  </div>
-
-  <div class="card">
-    <div class="card-header">
-      <div class="card-title"><div class="card-icon">💶</div> Listino prezzi</div>
-    </div>
-    <div class="card-body">
-      <p style="font-size:13px;color:var(--sub);margin-bottom:10px">I prezzi dei lavori più usati, proposti in ogni nuovo preventivo.</p>
-      <button class="btn btn-secondary btn-sm" onclick="wzApriListino(false)">✏️ Modifica i prezzi</button>
-    </div>
-  </div>
-
-  <div class="card" id="abboCard" style="display:none">
-    <div class="card-header">
-      <div class="card-title"><div class="card-icon">⭐</div> Abbonamento</div>
-    </div>
-    <div class="card-body">
-      <p style="font-size:13px;font-weight:600;margin-bottom:10px" id="abboStato">—</p>
-      <div class="btn-row" id="abboBtns">
-        <button class="btn btn-primary btn-sm" onclick="Abbo.checkout('annuale')">⭐ Annuale — 29,99 €</button>
-        <button class="btn btn-secondary btn-sm" onclick="Abbo.checkout('mensile')">Mensile — 2,99 €</button>
-      </div>
-    </div>
-  </div>
-
-  <div class="card">
-    <div class="card-header">
-      <div class="card-title"><div class="card-icon">⚖️</div> Informazioni legali</div>
-    </div>
-    <div class="card-body">
-      <div class="btn-row">
-        <a class="btn btn-secondary btn-sm" href="privacy.html" target="_blank" rel="noopener" style="text-decoration:none">🔒 Privacy</a>
-        <a class="btn btn-secondary btn-sm" href="termini.html" target="_blank" rel="noopener" style="text-decoration:none">📄 Termini di servizio</a>
-      </div>
-    </div>
-  </div>
-
-  <div class="card">
-    <div class="card-header">
-      <div class="card-title"><div class="card-icon">📖</div> Guida</div>
-    </div>
-    <div class="card-body">
-      <p style="font-size:13px;color:var(--sub);margin-bottom:10px">Rivedi il tour di benvenuto.</p>
-      <div class="btn-row">
-        <button class="btn btn-secondary btn-sm" onclick="Guida.avvia()">📖 Rivedi la guida</button>
-      </div>
-    </div>
-  </div>
-
-  <div class="card">
-    <div class="card-header">
-      <div class="card-title"><div class="card-icon">💾</div> Backup dati</div>
-    </div>
-    <div class="card-body">
-      <p style="font-size:13px;color:var(--sub);margin-bottom:10px">Esporta tutti i preventivi in un file, o ripristinali da un backup precedente. Le foto dei locali non sono comprese: restano solo su questo telefono.</p>
-      <div class="btn-row">
-        <button class="btn btn-secondary btn-sm" onclick="esportaBackup()">⬇ Esporta backup</button>
-        <button class="btn btn-secondary btn-sm" onclick="document.getElementById('backupInput').click()">⬆ Ripristina backup</button>
-        <input type="file" id="backupInput" accept="application/json,.json" style="display:none" onchange="importaBackup(this.files[0])">
-      </div>
-      <div id="backupMsg" style="text-align:center;font-size:13px;font-weight:600;min-height:20px;margin-top:8px"></div>
-    </div>
-  </div>
-
-</div>
-
-<!-- BOTTOM TAB BAR -->
-<nav class="bottomnav">
-  <button class="tab-item active" id="tab-nuovo" onclick="tabNuovo()">
-    <span class="tab-icon">✏️</span>
-    <span class="tab-label">Nuovo</span>
-  </button>
-  <button class="tab-item" id="tab-lista" onclick="goPage('lista')">
-    <span class="tab-icon">📁</span>
-    <span class="tab-label">Preventivi</span>
-  </button>
-  <button class="tab-item" id="tab-impostazioni" onclick="goPage('impostazioni')">
-    <span class="tab-icon">⚙️</span>
-    <span class="tab-label">Impresa</span>
-  </button>
+<!-- BARRA IN BASSO -->
+<nav class="bottomnav" id="bottomnav" aria-label="Pagine">
+  <button type="button" class="tab-item active" id="tab-lista" onclick="goPage('lista')"><svg class="ico" aria-hidden="true"><use href="#i-cartella"/></svg><span>Preventivi</span></button>
+  <button type="button" class="tab-item" id="tab-prezzi" onclick="goPage('prezzi')"><svg class="ico" aria-hidden="true"><use href="#i-cartellino"/></svg><span>I miei prezzi</span></button>
+  <button type="button" class="tab-item" id="tab-impostazioni" onclick="goPage('impostazioni')"><svg class="ico" aria-hidden="true"><use href="#i-casa"/></svg><span>Impresa</span></button>
 </nav>
 
 </div><!-- /app -->
 
-<!-- MODAL PDF FULLSCREEN -->
-<div id="pdfModal" style="display:none;position:fixed;inset:0;z-index:300;background:#fff;overflow-y:auto;-webkit-overflow-scrolling:touch">
-  <!-- Header FISSO in cima -->
-  <div id="pdfModalBar" style="position:fixed;top:0;left:0;right:0;z-index:310;background:#fff;border-bottom:2px solid #2563EB;padding:max(10px,env(safe-area-inset-top)) 14px 10px;display:flex;align-items:center;justify-content:space-between;gap:10px;box-shadow:0 2px 8px rgba(0,0,0,.12)">
-    <button onclick="chiudiPdfModal()" aria-label="Chiudi e torna all'app" title="Chiudi e torna all'app" style="display:flex;align-items:center;gap:6px;height:44px;padding:0 14px 0 12px;border-radius:22px;background:#111827;color:#fff;border:none;font-size:15px;font-weight:600;cursor:pointer;flex-shrink:0;-webkit-tap-highlight-color:transparent"><span style="font-size:20px;line-height:1">✕</span><span>Chiudi</span></button>
-    <span style="font-weight:600;font-size:14px;color:#111827;text-align:center;flex:1;margin:0 4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" id="pdfModalTitolo">Preventivo</span>
-    <button onclick="stampaPDF()" style="display:inline-flex;align-items:center;gap:5px;padding:8px 10px;background:#fff;color:#111827;border:1.5px solid #E4E7EC;border-radius:8px;font-size:13px;font-weight:600;cursor:pointer;flex-shrink:0;-webkit-tap-highlight-color:transparent">🖨 Stampa</button>
-    <button id="btnInvia" onclick="inviaPDF()" style="display:inline-flex;align-items:center;gap:5px;padding:8px 12px;background:#16A34A;color:#fff;border:none;border-radius:8px;font-size:13px;font-weight:600;cursor:pointer;flex-shrink:0;-webkit-tap-highlight-color:transparent">📤 Invia</button>
+<!-- DOCUMENTO A TUTTO SCHERMO (PDF) -->
+<div id="pdfModal" style="display:none">
+  <div id="pdfModalBar">
+    <button type="button" class="pdf-b" onclick="chiudiPdfModal()" aria-label="Chiudi e torna all’app"><svg class="ico" aria-hidden="true"><use href="#i-x"/></svg><span>Chiudi</span></button>
+    <span id="pdfModalTitolo">Preventivo</span>
+    <button type="button" class="pdf-b" onclick="stampaPDF()" aria-label="Stampa"><svg class="ico" aria-hidden="true"><use href="#i-stampa"/></svg></button>
+    <button type="button" class="pdf-b pdf-invia" id="btnInvia" onclick="inviaPDF()">Invia</button>
   </div>
-  <!-- Contenuto documento — padding-top per non nascondersi sotto la barra fissa -->
-  <div id="pdfModalContent" style="padding:calc(72px + env(safe-area-inset-top)) 16px 16px;max-width:680px;margin:0 auto;font-family:-apple-system,Arial,sans-serif;font-size:16px;line-height:1.5;color:#111827"></div>
-  <!-- Chiusura in fondo (non viene stampata) -->
-  <div id="pdfCloseBar" style="max-width:680px;margin:0 auto;padding:8px 16px calc(28px + env(safe-area-inset-bottom))">
-    <button onclick="chiudiPdfModal()" style="width:100%;height:48px;border-radius:10px;background:#111827;color:#fff;border:none;font-size:15px;font-weight:600;cursor:pointer;-webkit-tap-highlight-color:transparent">✕ Chiudi e torna all'app</button>
-  </div>
+  <div id="pdfModalContent"></div>
+  <div id="pdfCloseBar"><button type="button" class="btn btn-secondary btn-full" onclick="chiudiPdfModal()">Chiudi e torna all’app</button></div>
 </div>
 
 <!-- ═══ PIANTA: foglio di disegno a tutto schermo (pianta.js) ═══ -->
-<div id="piantaOv" hidden>
+<div id="piantaOv" class="quadro" hidden>
 <canvas id="cv" aria-label="Foglio di disegno: disegna le pareti con il dito"></canvas>
 
-<header class="pz-top pz-top2d">
-  <button class="pz-brand pz-back" id="btnFine" type="button">✓ Fine</button>
-  <button class="pz-brand pz-giro" id="btnGiro" type="button" hidden>Misura le stanze</button>
+<header class="q-testa" id="pzTesta">
+  <button type="button" class="q-ib" id="btnFine" aria-label="Torna ai preventivi"><svg class="ico" aria-hidden="true"><use href="#i-back"/></svg></button>
+  <button type="button" class="q-tit" id="pzCliente" aria-label="Dati del cliente"><b id="pzNome">Nuovo preventivo</b><span id="pzDritta">Disegna i muri col dito</span></button>
+  <button type="button" class="q-ib" data-sole aria-pressed="false" aria-label="Più chiaro per il sole"><svg class="ico" aria-hidden="true"><use href="#i-sole"/></svg></button>
 </header>
 
 <div id="v3d" hidden>
   <div id="v3dCanvas"></div>
-  <header class="pz-top">
-    <button class="pz-brand pz-back" id="btn2d" type="button">← Pianta</button>
-    <div class="pz-hint3d"><b>Tocca una parete</b> per porte e finestre</div>
+  <header class="q-testa">
+    <button type="button" class="q-ib" id="btn2d" aria-label="Torna alla pianta"><svg class="ico" aria-hidden="true"><use href="#i-back"/></svg></button>
+    <div class="q-tit"><b>Vista 3D</b><span>Tocca una parete per porte e finestre</span></div>
   </header>
 </div>
 
-<div class="pz-toast" id="toast" hidden></div>
+<div class="pz-toast" id="toast" role="status" hidden></div>
 
-<div class="pz-menu" id="menu" hidden>
-  <button class="pz-mi" id="mi3d" type="button">Guarda in 3D</button>
-  <button class="pz-mi" id="miFit" type="button">Centra il disegno</button>
-  <button class="pz-mi" id="miScala" type="button">Metti in scala ora</button>
-  <button class="pz-mi" id="miLaser" type="button">Misure col laser (Bluetooth)</button>
-  <button class="pz-mi" id="miSpess" type="button">Muri interni: 10 cm</button>
-  <button class="pz-mi" id="miAperture" type="button">Vani porta: dividono i locali ✓</button>
-  <button class="pz-mi" id="miHelp" type="button">Come si usa</button>
-  <button class="pz-mi pz-warn" id="miClear" type="button">Cancella tutto</button>
+<div class="pz-piede" id="pzPiede">
+  <div class="pz-namebar" id="nameBar" hidden><span>Che stanza è?</span><div class="pz-chips" id="nameChips"></div></div>
+  <div class="pz-conto">
+    <button type="button" class="pz-mq" id="handle" aria-haspopup="dialog"><b id="sumMain">—</b><span id="sumSub">—</span></button>
+    <button type="button" class="pz-rosso" id="btnGiro" hidden><svg class="ico" aria-hidden="true"><use href="#i-laser"/></svg><span id="giroTxt">Misura i muri</span></button>
+  </div>
+  <div class="pz-attrezzi" id="pzAttrezzi" role="toolbar" aria-label="Attrezzi">
+    <button type="button" data-att="muro" aria-pressed="true"><svg class="ico" aria-hidden="true"><use href="#i-matita"/></svg><span>Muro</span></button>
+    <button type="button" data-att="porta" aria-pressed="false"><svg class="ico" aria-hidden="true"><use href="#i-porta"/></svg><span>Porta</span></button>
+    <button type="button" data-att="finestra" aria-pressed="false"><svg class="ico" aria-hidden="true"><use href="#i-finestra"/></svg><span>Finestra</span></button>
+    <button type="button" data-att="gomma" aria-pressed="false"><svg class="ico" aria-hidden="true"><use href="#i-gomma"/></svg><span>Gomma</span></button>
+    <button type="button" id="btnUndo" title="Annulla (Ctrl+Z)"><svg class="ico" aria-hidden="true"><use href="#i-undo"/></svg><span>Annulla</span></button>
+    <button type="button" id="btnMore" aria-haspopup="dialog" aria-expanded="false"><svg class="ico" aria-hidden="true"><use href="#i-altro"/></svg><span>Altro</span></button>
+  </div>
+  <div id="pzBarra"></div>
 </div>
-
-<div class="pz-namebar" id="nameBar" hidden><span>Che stanza è?</span><div class="pz-chips" id="nameChips"></div></div>
 
 <div class="pz-pop" id="pop" hidden role="menu">
   <div class="pz-pt" id="popT">Muro</div>
-  <button type="button" data-p="misura" id="popMis" role="menuitem"><svg viewBox="0 0 24 24"><path d="M3 17 17 3l4 4L7 21z"/><path d="M7 13l2 2M10 10l2 2M13 7l2 2"/></svg>Misura muro</button>
-  <button type="button" data-p="porta" role="menuitem"><svg viewBox="0 0 24 24"><path d="M5 21V4h10v17"/><path d="M3 21h14"/><circle cx="12" cy="13" r=".6"/></svg>Aggiungi porta</button>
-  <button type="button" data-p="finestra" role="menuitem"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="1"/><path d="M12 4v16M4 12h16"/></svg>Aggiungi finestra</button>
-  <button type="button" data-p="del" class="pz-warn" role="menuitem"><svg viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>Elimina muro</button>
-  <button type="button" data-p="obl-h" role="menuitem" hidden><svg viewBox="0 0 24 24"><path d="M3 12h18M7 8l-4 4 4 4M17 8l4 4-4 4"/></svg>Misura lato ↔</button>
-  <button type="button" data-p="obl-v" role="menuitem" hidden><svg viewBox="0 0 24 24"><path d="M12 3v18M8 7l4-4 4 4M8 17l4 4 4-4"/></svg>Misura lato ↕</button>
-  <button type="button" data-p="obl-del" class="pz-warn" role="menuitem" hidden><svg viewBox="0 0 24 24"><path d="M5 5v14h14"/></svg>Rimetti l'angolo dritto</button>
+  <button type="button" data-p="misura" id="popMis" role="menuitem"><svg class="ico" aria-hidden="true"><use href="#i-metro"/></svg><span>Misura muro</span></button>
+  <button type="button" data-p="porta" role="menuitem"><svg class="ico" aria-hidden="true"><use href="#i-porta"/></svg><span>Aggiungi porta</span></button>
+  <button type="button" data-p="finestra" role="menuitem"><svg class="ico" aria-hidden="true"><use href="#i-finestra"/></svg><span>Aggiungi finestra</span></button>
+  <button type="button" data-p="del" class="pz-warn" role="menuitem"><svg class="ico" aria-hidden="true"><use href="#i-cestino"/></svg><span>Elimina muro</span></button>
+  <button type="button" data-p="obl-h" role="menuitem" hidden><svg class="ico" aria-hidden="true"><use href="#i-largo"/></svg><span>Misura lato ↔</span></button>
+  <button type="button" data-p="obl-v" role="menuitem" hidden><svg class="ico" aria-hidden="true"><use href="#i-alto"/></svg><span>Misura lato ↕</span></button>
+  <button type="button" data-p="obl-del" class="pz-warn" role="menuitem" hidden><svg class="ico" aria-hidden="true"><use href="#i-angolo"/></svg><span>Rimetti l’angolo dritto</span></button>
 </div>
 
-<section class="pz-drawer" id="drawer" aria-label="Computo dei locali">
-  <div class="pz-dock">
-    <button class="pz-ib" id="btnUndo" type="button" aria-label="Annulla" title="Annulla (Ctrl+Z)">
-      <svg viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>
-    </button>
-    <button class="pz-ib" id="btnRedo" type="button" aria-label="Ripeti" title="Ripeti (Ctrl+Y)">
-      <svg viewBox="0 0 24 24"><path d="m15 14 5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></svg>
-    </button>
-    <button class="pz-handle" id="handle" type="button" aria-expanded="false" aria-controls="drawerBody">
-      <span class="pz-sum"><b id="sumMain">—</b><span id="sumSub">—</span></span>
-      <svg class="pz-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 15 6-6 6 6"/></svg>
-    </button>
-    <button class="pz-ib" id="btnMore" type="button" aria-label="Altre azioni" aria-expanded="false" title="Altro">
-      <svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/></svg>
-    </button>
+<div class="pz-modal" id="menu" hidden>
+  <div class="pz-card" role="dialog" aria-modal="true" aria-label="Altre azioni">
+    <div class="pz-card-head"><h2>Altro</h2><button type="button" class="q-x" id="menuX" aria-label="Chiudi"><svg class="ico" aria-hidden="true"><use href="#i-x"/></svg></button></div>
+    <div class="pz-menu">
+      <button type="button" class="pz-mi" id="btnRedo"><svg class="ico" aria-hidden="true"><use href="#i-redo"/></svg><span>Ripeti quello che hai annullato</span></button>
+      <button type="button" class="pz-mi" id="miStanze"><svg class="ico" aria-hidden="true"><use href="#i-lista"/></svg><span>Elenco delle stanze</span></button>
+      <button type="button" class="pz-mi" id="mi3d"><svg class="ico" aria-hidden="true"><use href="#i-cubo"/></svg><span>Guarda in 3D</span></button>
+      <button type="button" class="pz-mi" id="miFit"><svg class="ico" aria-hidden="true"><use href="#i-centra"/></svg><span>Centra il disegno</span></button>
+      <button type="button" class="pz-mi" id="miScala"><svg class="ico" aria-hidden="true"><use href="#i-metro"/></svg><span>Metti in scala ora</span></button>
+      <button type="button" class="pz-mi" id="miLaser"><svg class="ico" aria-hidden="true"><use href="#i-laser"/></svg><span>Misure col laser</span><i></i></button>
+      <button type="button" class="pz-mi" id="miSpess"><svg class="ico" aria-hidden="true"><use href="#i-muri"/></svg><span>Muri interni</span><i></i></button>
+      <button type="button" class="pz-mi" id="miAperture"><svg class="ico" aria-hidden="true"><use href="#i-porta"/></svg><span>I vani dividono le stanze</span><i></i></button>
+      <button type="button" class="pz-mi" id="miHelp"><svg class="ico" aria-hidden="true"><use href="#i-aiuto"/></svg><span>Come si usa</span></button>
+      <button type="button" class="pz-mi" id="miTogli"><svg class="ico" aria-hidden="true"><use href="#i-lista"/></svg><span>Continua senza disegno</span></button>
+      <button type="button" class="pz-mi pz-warn" id="miClear"><svg class="ico" aria-hidden="true"><use href="#i-cestino"/></svg><span>Cancella tutto</span></button>
+    </div>
   </div>
-  <div class="pz-body" id="drawerBody" hidden>
-    <div id="rows"></div>
-    <div class="pz-totals" id="totals" hidden></div>
+</div>
+
+<div class="pz-modal" id="drawer" hidden>
+  <div class="pz-card" role="dialog" aria-modal="true" aria-labelledby="dTitle">
+    <div class="pz-card-head"><h2 id="dTitle">Le stanze</h2><button type="button" class="q-x" id="dClose" aria-label="Chiudi"><svg class="ico" aria-hidden="true"><use href="#i-x"/></svg></button></div>
+    <div class="pz-body" id="drawerBody">
+      <div id="rows"></div>
+      <div class="pz-totals" id="totals" hidden></div>
+      <button type="button" class="btn btn-secondary btn-full" id="pzFuori">Aggiungi un locale fuori pianta</button>
+    </div>
   </div>
-</section>
+</div>
 
 <div class="pz-modal" id="modal" hidden>
   <form class="pz-card" id="form" role="dialog" aria-modal="true" aria-labelledby="mTitle" novalidate>
-    <div class="pz-card-head">
-      <h2 id="mTitle">Stanza</h2>
-      <button type="button" class="pz-x" id="mClose" aria-label="Chiudi">×</button>
-    </div>
+    <div class="pz-card-head"><h2 id="mTitle">Stanza</h2><button type="button" class="q-x" id="mClose" aria-label="Chiudi"><svg class="ico" aria-hidden="true"><use href="#i-x"/></svg></button></div>
     <label class="pz-f"><span>Nome</span><input id="fName" autocomplete="off" maxlength="30"></label>
     <div class="pz-chips" id="chips"></div>
     <div class="pz-dims">
-      <label class="pz-f"><span>Lungh. ↔ m</span><input id="fL" inputmode="decimal" autocomplete="off" placeholder="4,20"></label>
-      <label class="pz-f"><span>Largh. ↕ m</span><input id="fW" inputmode="decimal" autocomplete="off" placeholder="3,60"></label>
-      <label class="pz-f"><span>Altezza m</span><input id="fH" inputmode="decimal" autocomplete="off" placeholder="2,70"></label>
+      <label class="pz-f"><span>Lunghezza ↔</span><input id="fL" inputmode="decimal" autocomplete="off" placeholder="4,20"></label>
+      <label class="pz-f"><span>Larghezza ↕</span><input id="fW" inputmode="decimal" autocomplete="off" placeholder="3,60"></label>
+      <label class="pz-f"><span>Altezza</span><input id="fH" inputmode="decimal" autocomplete="off" placeholder="2,70"></label>
     </div>
     <div class="pz-res">
       <div><span>Pavimento</span><b id="rFloor">—</b></div>
       <div><span>Soffitto</span><b id="rCeil">—</b></div>
       <div><span>Pareti</span><b id="rWalls">—</b></div>
-      <div><span>Perimetro · battiscopa</span><b id="rPer">—</b></div>
+      <div><span>Perimetro</span><b id="rPer">—</b></div>
     </div>
     <div class="pz-actions">
-      <button type="button" class="pz-btn" id="mCancel">Annulla</button>
-      <button type="submit" class="pz-btn pz-primary">Salva misure</button>
+      <button type="button" class="btn btn-secondary" id="mCancel">Annulla</button>
+      <button type="submit" class="btn btn-primary">Salva misure</button>
     </div>
   </form>
 </div>
 
-<div class="pz-modal pz-quota" id="quotaModal" hidden>
-  <form class="pz-card" id="quotaForm" role="dialog" aria-modal="true" aria-labelledby="qTitle" novalidate>
-    <div class="pz-card-head">
-      <h2 id="qTitle">Misura del muro</h2><span class="pz-passo" id="qPasso"></span>
-      <button type="button" class="pz-x" id="qClose" aria-label="Chiudi">×</button>
+<!-- LA MISURA: al buio, un muro alla volta -->
+<div class="mis" id="quotaModal" hidden>
+  <form id="quotaForm" role="dialog" aria-modal="true" aria-labelledby="qTitle" novalidate>
+    <div class="mis-testa">
+      <button type="button" class="q-ib" id="qClose" aria-label="Torna alla pianta"><svg class="ico" aria-hidden="true"><use href="#i-back"/></svg></button>
+      <span id="qPasso"></span>
     </div>
-    <div class="pz-chips" id="qTratto" hidden><button type="button" class="pz-chip on" data-t="pezzo">Solo questo pezzo</button><button type="button" class="pz-chip" data-t="tutto">Tutto il muro</button></div>
-    <label class="pz-qv"><input id="qVal" inputmode="none" autocomplete="off" placeholder="3,40" aria-label="Misura in metri"><span>m</span></label>
-    <p class="pz-scalanote" id="qInfo">—</p>
-    <div class="pz-chips" id="qConf" hidden></div>
-    <div class="pz-tasti" id="qTasti">
-      <button type="button" data-k="1">1</button>
-      <button type="button" data-k="2">2</button>
-      <button type="button" data-k="3">3</button>
-      <button type="button" data-k="4">4</button>
-      <button type="button" data-k="5">5</button>
-      <button type="button" data-k="6">6</button>
-      <button type="button" data-k="7">7</button>
-      <button type="button" data-k="8">8</button>
-      <button type="button" data-k="9">9</button>
-      <button type="button" data-k=",">,</button>
-      <button type="button" data-k="0">0</button>
-      <button type="button" data-k="del" aria-label="Cancella una cifra">⌫</button>
-    </div>
-    <div class="pz-actions">
-      <button type="button" class="pz-btn" id="qAltro" hidden>Porta, finestra…</button>
-      <button type="button" class="pz-btn pz-del" id="qDel" hidden>Togli misura</button>
-      <button type="button" class="pz-btn" id="qCancel">Annulla</button>
-      <button type="submit" class="pz-btn pz-primary" id="qSalva">Salva</button>
+    <div class="mis-tacche" id="qTacche" aria-hidden="true"></div>
+    <div class="mis-scena" id="qScena" aria-hidden="true"><svg viewBox="0 0 390 520" role="img" aria-label="Una stanza col raggio del laser lungo il muro" id="qScenaSvg" preserveAspectRatio="xMidYMax slice"><defs>
+ <linearGradient id="mla" x1="0" y1="292" x2="0" y2="430" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#667180"/><stop offset="1" stop-color="#15181D"/></linearGradient>
+ <linearGradient id="mlb" x1="137" y1="282" x2="-140.2" y2="447.6" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#FF8A80"/><stop offset=".25" stop-color="#FF453A"/><stop offset="1" stop-color="#FF453A"/></linearGradient>
+ <radialGradient id="mlc"><stop offset="0" stop-color="#ffffff"/><stop offset=".18" stop-color="#FFB3AD"/><stop offset=".4" stop-color="#FF453A" stop-opacity=".75"/><stop offset="1" stop-color="#FF453A" stop-opacity="0"/></radialGradient>
+ <linearGradient id="mld" x1="0" y1="100" x2="0" y2="430" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#1B2027"/><stop offset="1" stop-color="#15181D"/></linearGradient></defs>
+ <path d="M0 0H390V520H0z" fill="url(#mld)"/>
+ <path d="M132 168H300V292H132z" fill="#2A313A"/>
+ <path d="M-278 -172L132 168V292L-278 572z" fill="#232930"/>
+ <path d="M156 292L-105 544M180 292L27 544M204 292L159 544M228 292L291 544M252 292L423 544M276 292L555 544M132 292H300M109.04 307.68H324.08M76.24 330.08H358.48M25.4 364.8H411.8M-56.6 420.8H497.8" stroke="url(#mla)" stroke-width="1" fill="none"/>
+ <path d="M132 168L-278 -172M300 168L730 -172M132 292L-278 572M300 292L730 572M132 168H300V292H132z" stroke="#7D8896" stroke-width="1.4" fill="none"/>
+ <path d="M196 292V206H242V292" stroke="#7D8896" stroke-width="1.3" fill="#15181D"/><path d="M234 250v7" stroke="#7D8896" stroke-width="2"/>
+ <path d="M330.1 187.4L390.3 162.2V268.8L330.1 257.6zM356.76 176.24V262.56" stroke="#7D8896" stroke-width="1.3" fill="#39434F"/>
+ <g class="rg rg-v"><path d="M-140.2 447.6L137 282" stroke="#FF453A" stroke-opacity=".16" stroke-width="16" stroke-linecap="round"/><path d="M-143.2 449.6L137 281L137 283L-135.2 451.6z" fill="#FF453A"/><circle cx="137" cy="282" r="24" fill="url(#mlc)"/></g>
+ <g class="rg rg-h"><path d="M135 284L297 284" stroke="#FF453A" stroke-opacity=".16" stroke-width="12" stroke-linecap="round"/><path d="M135 284H297" stroke="#FF453A" stroke-width="2.6"/><circle cx="297" cy="284" r="24" fill="url(#mlc)"/></g></svg></div>
+    <div class="mis-vuoto"></div>
+    <label class="mis-num" id="qNum"><input id="qVal" inputmode="none" autocomplete="off" placeholder="0,00" aria-label="Misura in metri"><span>m</span></label>
+    <div class="mis-scheda"><div class="mis-mini" id="qMini" aria-hidden="true"></div><div><h2 id="qTitle">Misura del muro</h2><p id="qInfo">—</p></div></div>
+    <div class="mis-pan">
+      <div class="mis-seg" id="qTratto" hidden><button type="button" class="on" data-t="pezzo">Solo questo pezzo</button><button type="button" data-t="tutto">Tutto il muro</button></div>
+      <div class="mis-conf" id="qConf" hidden></div>
+      <div class="mis-tasti" id="qTasti">
+        <button type="button" data-k="1">1</button><button type="button" data-k="2">2</button><button type="button" data-k="3">3</button>
+        <button type="button" data-k="4">4</button><button type="button" data-k="5">5</button><button type="button" data-k="6">6</button>
+        <button type="button" data-k="7">7</button><button type="button" data-k="8">8</button><button type="button" data-k="9">9</button>
+        <button type="button" data-k="," aria-label="virgola">,</button><button type="button" data-k="0">0</button><button type="button" data-k="del" aria-label="Cancella una cifra"><svg class="ico" aria-hidden="true"><use href="#i-cancella"/></svg></button>
+        <button type="submit" id="qSalva" class="mis-ok">OK</button>
+      </div>
+      <div class="mis-las" id="qLas">
+        <button type="button" id="qAMano"><i><svg class="ico" aria-hidden="true"><use href="#i-matita"/></svg></i>A mano</button>
+        <button type="button" id="qAscolta" class="mis-occhio"><i><svg class="ico" aria-hidden="true"><use href="#i-laser"/></svg></i><span id="qAscoltaT">Premi il tasto del laser</span></button>
+        <button type="button" id="qRifai"><i><svg class="ico" aria-hidden="true"><use href="#i-undo"/></svg></i>Rifai</button>
+      </div>
+      <div class="mis-piede">
+        <button type="button" id="qAltro" hidden>Porta, finestra…</button>
+        <button type="button" id="qDel" hidden>Togli misura</button>
+        <button type="button" id="qColLaser" hidden>Col laser</button>
+        <button type="button" id="qCancel">Annulla</button>
+      </div>
     </div>
   </form>
 </div>
 
 <div class="pz-modal" id="infModal" hidden>
   <form class="pz-card" id="infForm" role="dialog" aria-modal="true" aria-labelledby="iTitle" novalidate>
-    <div class="pz-card-head">
-      <h2 id="iTitle">Porta o finestra</h2>
-      <button type="button" class="pz-x" id="iClose" aria-label="Chiudi">×</button>
-    </div>
+    <div class="pz-card-head"><h2 id="iTitle">Porta o finestra</h2><button type="button" class="q-x" id="iClose" aria-label="Chiudi"><svg class="ico" aria-hidden="true"><use href="#i-x"/></svg></button></div>
     <div class="pz-chips" id="infTipi"></div>
     <div class="pz-dims">
-      <label class="pz-f"><span>Largh. m</span><input id="iW" inputmode="decimal" autocomplete="off"></label>
+      <label class="pz-f"><span>Larghezza m</span><input id="iW" inputmode="decimal" autocomplete="off"></label>
       <label class="pz-f"><span>Altezza m</span><input id="iH" inputmode="decimal" autocomplete="off"></label>
       <label class="pz-f"><span>Da terra m</span><input id="iS" inputmode="decimal" autocomplete="off"></label>
     </div>
-    <div class="pz-dims pz-dist">
+    <div class="pz-dims">
       <label class="pz-f"><span id="iAL">Da sinistra m</span><input id="iA" inputmode="decimal" autocomplete="off"></label>
       <label class="pz-f"><span id="iBL">Da destra m</span><input id="iB" inputmode="decimal" autocomplete="off"></label>
       <button type="button" class="pz-verso" id="iVerso" aria-label="Cambia il verso di apertura"><svg viewBox="-12 -12 64 64" aria-hidden="true"></svg><span>Verso</span></button>
     </div>
     <p class="pz-scalanote" id="iInfo">—</p>
     <div class="pz-actions">
-      <button type="button" class="pz-btn pz-del" id="iDel" hidden>Elimina</button>
-      <button type="button" class="pz-btn" id="iCancel">Annulla</button>
-      <button type="submit" class="pz-btn pz-primary">Salva</button>
+      <button type="button" class="btn btn-via" id="iDel" hidden>Elimina</button>
+      <button type="button" class="btn btn-secondary" id="iCancel">Annulla</button>
+      <button type="submit" class="btn btn-primary">Salva</button>
     </div>
   </form>
 </div>
 
 <div class="pz-modal" id="helpModal" hidden>
   <div class="pz-card" role="dialog" aria-modal="true" aria-labelledby="hTitle">
-    <div class="pz-card-head">
-      <h2 id="hTitle">Come si usa</h2>
-      <button type="button" class="pz-x" id="hClose" aria-label="Chiudi">×</button>
-    </div>
+    <div class="pz-card-head"><h2 id="hTitle">Come si usa</h2><button type="button" class="q-x" id="hClose" aria-label="Chiudi"><svg class="ico" aria-hidden="true"><use href="#i-x"/></svg></button></div>
     <ul class="pz-help">
-      <li><b>Disegna</b><span>Traccia le pareti col dito. Mentre disegni vedi in blu come le raddrizzo; il pallino indica dove si aggancia.</span></li>
-      <li><b>Stanza</b><span>Quando si chiude si colora. Toccala per darle un nome e le misure.</span></li>
-      <li><b>Muro</b><span>Tocca un muro per scrivere la sua misura, aggiungere una porta o una finestra, o eliminarlo. Le misure dei muri aiutano la messa in scala e compilano da sole le misure delle stanze rettangolari.</span></li>
-      <li><b>Misura</b><span>"Misura le stanze", in alto, ti porta da un muro all'altro: scrivi e premi Avanti. Chiede solo le misure che servono, e alla fine l'altezza.</span></li>
-      <li><b>Spessore</b><span>Le misure sono da muro a muro. I tramezzi contano 10 cm: si cambia da ⋯ Altro, "Muri interni".</span></li>
-      <li><b>Sposta</b><span>Tieni premuto un muro, una porta o una finestra: quando vibra, trascina.</span></li>
-      <li><b>Obliquo</b><span>Traccia una riga che taglia un angolo: diventa un muro obliquo.</span></li>
-      <li><b>2 dita</b><span>Spostano il foglio e fanno lo zoom. Al computer: rotellina e Maiusc + trascina.</span></li>
-      <li><b>↶ ↷</b><span>Annulla e Ripeti, sempre in basso: prova senza paura.</span></li>
-      <li><b>In scala</b><span>Quando tutte le stanze hanno le misure, la pianta si mette in scala da sola.</span></li>
-      <li><b>Laser</b><span>Con un misuratore laser Bluetooth in "modalità tastiera" (HID): da ⋯ Altro accendi "Misure col laser", tocca un muro e premi il pulsante del laser. La misura si scrive e si salva da sola.</span></li>
-      <li><b>⋯ Altro</b><span>Vista 3D, centra il disegno, cancella tutto.</span></li>
-      <li><b>✓ Fine</b><span>Torni al preventivo: ogni stanza è già un locale, con le sue misure.</span></li>
+      <li><svg class="ico" aria-hidden="true"><use href="#i-matita"/></svg><span><b>Muro.</b> Traccia le pareti col dito: le raddrizzo io. Quando una stanza si chiude ti chiedo come si chiama.</span></li>
+      <li><svg class="ico" aria-hidden="true"><use href="#i-porta"/></svg><span><b>Porta e Finestra.</b> Scegli l’attrezzo e tocca un muro. Toccale di nuovo per misura, verso e distanza dagli spigoli.</span></li>
+      <li><svg class="ico" aria-hidden="true"><use href="#i-gomma"/></svg><span><b>Gomma.</b> Striscia sui muri da togliere. Con Annulla torni sempre indietro.</span></li>
+      <li><svg class="ico" aria-hidden="true"><use href="#i-laser"/></svg><span><b>Misura i muri.</b> Ti porta da un muro all’altro e chiede solo le misure che servono. I «?» sulla pianta sono quelle: puoi anche toccarne una.</span></li>
+      <li><svg class="ico" aria-hidden="true"><use href="#i-metro"/></svg><span><b>Tocca un muro</b> per misurarlo, metterci una porta o eliminarlo. Tocca una stanza per nome e misure.</span></li>
+      <li><svg class="ico" aria-hidden="true"><use href="#i-mano"/></svg><span><b>Tieni premuto</b> un muro, una porta o una finestra: quando vibra, trascina. Con due dita sposti il foglio e fai lo zoom.</span></li>
+      <li><svg class="ico" aria-hidden="true"><use href="#i-angolo"/></svg><span><b>Muro obliquo.</b> Traccia una riga che taglia un angolo.</span></li>
+      <li><svg class="ico" aria-hidden="true"><use href="#i-muri"/></svg><span><b>Le misure sono da muro a muro.</b> I tramezzi contano 10 cm: si cambia da Altro. Con tutte le misure la pianta si mette in scala da sola.</span></li>
+      <li><svg class="ico" aria-hidden="true"><use href="#i-laser"/></svg><span><b>Laser Bluetooth.</b> Se il tuo ha la «modalità tastiera», accendilo da Altro: tocchi un muro, premi il tasto del laser e la misura si scrive da sola.</span></li>
     </ul>
-    <div class="pz-actions"><button type="button" class="pz-btn pz-primary" id="hOk">Ho capito</button></div>
+    <div class="pz-actions"><button type="button" class="btn btn-primary btn-full" id="hOk">Ho capito</button></div>
   </div>
 </div>
 </div>
 
-<!-- SCHEDA DEL LOCALE (misure o lavori) -->
+<!-- FOGLIO DAL BASSO: cliente, misure di un locale, azioni di un preventivo -->
 <div class="wz-sheet-bg" id="wzSheetBg" style="display:none"><div class="wz-sheet" id="wzSheet" role="dialog" aria-modal="true"></div></div>
-<div class="wz-toast" id="wzToast" style="display:none"></div>
+<div class="wz-toast" id="wzToast" role="status" style="display:none"></div>
 
-<!-- MODAL PAYWALL (piano gratuito esaurito) -->
-<div id="abboModal" style="display:none;position:fixed;inset:0;background:rgba(17,24,39,.6);z-index:250;overflow-y:auto;padding:24px 16px">
+<!-- LA FIRMA DEL CLIENTE (firma.js) -->
+<div id="firmaOv" hidden></div>
+
+<!-- PIANO GRATUITO ESAURITO -->
+<div id="abboModal" style="display:none">
   <div class="abbo-box">
-    <div class="abbo-icona">🔓</div>
-    <div class="abbo-titolo">Passa al piano completo</div>
-    <p class="abbo-testo" id="abboModalUsati">Hai usato i preventivi gratuiti.</p>
-    <p class="abbo-testo">Con l'abbonamento crei <strong>preventivi illimitati</strong>, con PDF professionali, disegni tecnici e sincronizzazione su tutti i tuoi dispositivi. I documenti già creati restano tuoi.</p>
+    <h2>Passa al piano completo</h2>
+    <p id="abboModalUsati">Hai usato i preventivi gratuiti.</p>
+    <p>Con l’abbonamento crei <strong>preventivi illimitati</strong>, con PDF professionali, disegni tecnici e sincronizzazione su tutti i tuoi dispositivi. I documenti già creati restano tuoi.</p>
     <div class="abbo-btns" id="abboModalBtns">
-      <button class="btn btn-primary btn-full" onclick="Abbo.checkout('annuale')">Annuale — 29,99 € <span style="font-weight:400;opacity:.85">(2 mesi gratis)</span></button>
-      <button class="btn btn-secondary btn-full" onclick="Abbo.checkout('mensile')">Mensile — 2,99 €</button>
+      <button class="btn btn-primary btn-full" onclick="Abbo.checkout('annuale')">Annuale, 29,99 € (2 mesi gratis)</button>
+      <button class="btn btn-secondary btn-full" onclick="Abbo.checkout('mensile')">Mensile, 2,99 €</button>
     </div>
-    <button class="abbo-nonora" onclick="Abbo.chiudiPaywall()">Non ora</button>
+    <button class="btn btn-full abbo-nonora" onclick="Abbo.chiudiPaywall()">Non ora</button>
   </div>
 </div>
 
@@ -427,9 +395,10 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script src="app.js?v=53"></script>
-<script src="foto.js?v=53"></script>
-<script src="preventivo.js?v=53"></script>
-<script src="pianta.js?v=53"></script>
+<script src="app.js?v=54"></script>
+<script src="foto.js?v=54"></script>
+<script src="firma.js?v=54"></script>
+<script src="preventivo.js?v=54"></script>
+<script src="pianta.js?v=54"></script>
 </body>
 </html>

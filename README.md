@@ -1,13 +1,25 @@
 # Facile Preventivo
 
 PWA per imprese edili e artigiani per fare **preventivi** dal telefono.
-All'apertura ci sono solo due scelte: **Disegna la pianta** o **Senza disegno**;
-in basso **Preventivi** (bozze e preventivi fatti, filtrati per stato) e
-**Impresa**. Il flusso ha
-tre passi sempre uguali: **Locali (o Pianta) con le misure → Lavori →
-Preventivo**, poi un PDF con l'intestazione dell'impresa, da stampare o inviare
-(📤 Invia: PDF vero condiviso dal telefono). Archivio con stati (bozza /
-inviato / accettato / rifiutato) e duplicazione per lavori simili.
+La prima pagina è l'elenco dei preventivi, con due riquadri per farne uno nuovo:
+**Disegna la pianta** o **Senza disegno**. In cima ci sono quelli **da richiamare**
+(inviati da almeno 7 giorni); dai tre puntini PDF, stato, copia, telefono, elimina.
+In basso **Preventivi**, **I miei prezzi** (il listino) e **Impresa**.
+
+Un preventivo aperto occupa tutto lo schermo e ha tre viste sempre a portata:
+**Misure → Lavori → Costi**, poi **Fai firmare**. La pianta resta in alto e si
+tocca: in Lavori una stanza mostra i suoi lavori, in Costi le stanze si colorano
+in base a quanto pesano (`svgQuadro`). I prezzi si cambiano trascinando un
+**righello** (`SCALE`, `righ…`) o scrivendo il numero. Il sole in alto a destra
+passa ai colori chiari per l'esterno (`mv_sole`).
+
+**Firma del cliente** (`firma.js`): "È qui con te" apre una pagina con rate e
+totale dove il cliente firma col dito sul telefono dell'impresa; la firma si salva
+come punti (`doc.firma`: tratti, nome, data, totale accettato), entra nel PDF e il
+preventivo passa ad accettato. Un preventivo firmato si apre in sola lettura: per
+cambiarlo si conferma, la firma si toglie e torna una bozza. "Vuole il PDF" apre il
+PDF da inviare o stampare, da firmare a penna. Una firma a distanza con un link
+non c'è ancora (vedi `DA-FARE.md`).
 
 Le misure si scrivono al primo passo (in riga, o toccando la stanza sulla
 pianta) e sono facoltative. Al passo Lavori, in cima, i lavori **"in tutti i
@@ -19,9 +31,9 @@ pratiche…). Nella scheda del locale:
 
 - **lavori più usati** (demolizioni, massetto, pavimenti, intonaco,
   tinteggiature, controsoffitto) con prezzo al m²; i prezzi stanno nel
-  *listino* dell'impresa (chiesto una volta, modificabile da Impresa). Un prezzo
-  cambiato nella scheda vale solo per quel locale (`l.prezzi`), cambiato in "in
-  tutti i locali" vale per il preventivo; il listino si aggiorna solo su richiesta;
+  *listino* dell'impresa (chiesto una volta, modificabile da I miei prezzi). Un prezzo
+  cambiato in una stanza vale solo lì (`l.prezzi`), cambiato in "Tutta la casa"
+  vale per il preventivo; il listino si aggiorna solo su richiesta;
 - **impianti** elettrico e idraulico come voce a corpo, con dettagli facoltativi;
 - **infissi** col disegno tecnico in prospetto (funzione pura `disegnoInfisso`:
   "V" tratteggiata col vertice sul lato cerniere, vasistas, anta-ribalta,
@@ -58,11 +70,14 @@ tornano se si richiudono nello stesso punto (`pianta.perse`). Nelle misure un
 intero da 100 in su è in centimetri (340 → 3,40 m); negli importi il punto è
 delle migliaia (1.500).
 
-**Giro delle misure** ("Misura le stanze"): l'app passa da un muro all'altro con
-una tastiera propria e chiede solo i lati che non si ricavano dagli altri
+**Giro delle misure** ("Misura i muri", o toccando un «?» sulla pianta): su uno
+schermo scuro l'app passa da un muro all'altro con una tastiera propria (o il laser) e chiede solo i lati che non si ricavano dagli altri
 (`lungoIlGiro`), poi un'altezza unica per tutti (`doc.H`). Le misure sono da
 faccia a faccia: tra le mezzerie dei muri c'è lo spessore dei tramezzi
 (`pianta.spess`, 10 cm nei disegni nuovi, da ⋯ Altro).
+
+Gli attrezzi in basso sono **Muro, Porta, Finestra, Gomma**: con Porta e Finestra
+basta toccare un muro, con la Gomma si striscia sui muri da togliere.
 
 Tenendo premuto un **muro** lo si sposta di lato (nello schizzo le misure scritte
 restano, in scala si aggiornano). Una riga che taglia un angolo diventa un **muro
@@ -77,7 +92,7 @@ preventivo restano i codici (`l.foto`); nel PDF vanno in fondo solo se scelto
 La pianta si può aggiungere dopo (le stanze si collegano ai locali già
 scritti) o togliere (i locali restano). "Usa come modello" riparte da un
 preventivo esistente con un cliente nuovo. I preventivi della versione
-precedente (a mestieri) non si aprono più: in Archivio si eliminano in blocco.
+precedente (a mestieri) non si aprono più: in fondo all'elenco si eliminano in blocco.
 
 ## Com'è fatta
 
@@ -86,11 +101,14 @@ Pages).
 
 | File | Ruolo |
 |---|---|
-| `index.html` | Struttura delle pagine (nuovo/preventivo, preventivi, impresa) |
+| `index.html` | Struttura delle pagine (elenco, prezzi, impresa, preventivo) e icone |
 | `app.js` | Auth, store, sync cloud, archivio, backup, abbonamento, guida, stampa PDF |
-| `preventivo.js` | Il preventivo a passi: modello dati, calcoli, schede dei locali, pianta 2D, PDF |
+| `preventivo.js` | Il preventivo: modello dati, calcoli, Lavori e Costi sulla pianta, righello, PDF |
 | `pianta.js` | Il foglio di disegno: riconoscimento stanze, misure, porte/finestre, messa in scala, 3D |
-| `style.css` | Stili |
+| `firma.js` | La firma del cliente col dito e la pagina "Firmato" |
+| `foto.js` | Foto dei locali, tenute sul dispositivo |
+| `style.css` | Stili e colori (il modo sole è `body.sole`) |
+| `font/` | Caratteri dentro l'app, con le licenze (OFL): funzionano offline |
 | `sw.js` | Service worker (offline + aggiornamenti) |
 | `manifest.json`, `icon-*.png` | Installazione PWA |
 | `test-app.js` | Test automatici (vedi sotto) |
@@ -127,12 +145,12 @@ node test-app.js
 Regola: **non si rilascia se non è tutto verde**. Il workflow GitHub Actions
 (`.github/workflows/test.yml`) esegue la suite su ogni push e pull request.
 
-- I test caricano `app.js` + `preventivo.js` + `pianta.js` in una sandbox (`node:vm`) con
+- I test caricano `app.js`, `foto.js`, `firma.js`, `preventivo.js` e `pianta.js` in una sandbox (`node:vm`) con
   stub del DOM: avvio con memoria vuota/corrotta/vecchio formato, calcoli
   (superfici, infissi, totali), contenuti e determinismo del PDF, escape HTML,
   salvataggio e listino, backup, sync, guida, abbonamento, isolamento account,
   pianta senza schermo (stanze→locali, porte, messa in scala, PDF), i 9 errori
-  dell'audit su importi e misure.
+  dell'audit su importi e misure, firma e rate, elenco dei file per l'offline.
 
 ## Rilascio
 

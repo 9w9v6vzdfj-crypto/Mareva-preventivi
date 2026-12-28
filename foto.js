@@ -92,7 +92,7 @@ const Foto=(function(){
   // Sezione nella scheda del locale.
   function scheda(l){
     const f=l.foto||[];
-    return `<div class="wz-sec">Foto <small>restano solo su questo telefono</small></div>
+    return `<div class="q-tit2" style="padding:10px 0 8px">Foto<small>restano solo su questo telefono</small></div>
     <div class="wz-foto">${f.map((id,i)=>`<button type="button" data-fotobox data-sh="vedi-foto" data-f="${id}" aria-label="Foto ${i+1}"><img data-foto="${id}" alt=""></button>`).join('')}
       ${f.length<MAX?`<label class="piu" id="fotoPiu"><input type="file" accept="image/*" multiple data-fotonuova><span>+ Foto</span></label>`:''}</div>`;
   }
